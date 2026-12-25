@@ -44,6 +44,7 @@ async function renderCatalogueModal() {
   }).join('') : '<p class="sub" style="padding:12px 0">No matching players.</p>';
 }
 document.querySelector('#catalogue-button').onclick = openCatalogueDialog;
+document.querySelector('#room-catalogue-button').onclick = openCatalogueDialog;
 document.querySelector('#close-catalogue').onclick = () => catDialog.close();
 document.querySelector('#cat-tab-odi').onclick = () => { catFormat = 'ODI'; renderCatalogueModal(); };
 document.querySelector('#cat-tab-test').onclick = () => { catFormat = 'Test'; renderCatalogueModal(); };
@@ -159,6 +160,7 @@ function select(id, values, selected) {
   return '<select id="' + id + '" required>' + values.map(v => '<option value="' + escape(v) + '"' + (v === selected ? ' selected' : '') + '>' + escape(v) + '</option>').join('') + '</select>';
 }
 function home() {
+  document.body.classList.remove('in-room');
   stream?.close(); stream = null; clearInterval(tickTimer); tickTimer = null; room = null; session = null;
   main.innerHTML = `<section class="hero hero-banner"><img src="/hero.jpg" alt="Global Cricket Auction — One World. One Game. One Ultimate XI."></section>
     <div class="section-heading"><div><h2>Room setup</h2><p class="sub">Create a new auction room or join your group.</p></div></div>
@@ -260,6 +262,7 @@ async function ensureCatalogue(format) {
   } catch { /* ignore */ }
 }
 function enter(result) {
+  document.body.classList.add('in-room');
   resetKeys();
   lastPhase = null;
   activeTab = result.room.phase === 'auction' ? 'squads' : 'auction';

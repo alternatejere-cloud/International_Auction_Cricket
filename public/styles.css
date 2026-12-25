@@ -40,6 +40,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .hit-home{left:8.5%;width:18%}
 .header-cat-btn{position:absolute;right:20px;bottom:14px;z-index:2;border:1px solid rgba(196,181,253,0.28);background:rgba(26,23,38,0.88);backdrop-filter:blur(8px);color:#fff;padding:8px 16px;border-radius:99px;font-weight:750;font-size:13px;line-height:1.1;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.45);transition:background .15s,border-color .15s}
 .header-cat-btn:hover{background:#2d2842;border-color:var(--gold);color:var(--gold)}
+.room-topbar{display:none;max-width:1160px;margin:auto;padding:0 28px;height:52px;align-items:center;justify-content:space-between;gap:12px}
+.room-topbar-title{color:#fff;text-decoration:none;font-size:16px;font-weight:800;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.in-room .header-banner-wrap{display:none}
+body.in-room .room-topbar{display:flex}
+body.in-room .topbar{background:rgba(15,13,24,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+body.in-room .sticky-auction{top:68px}
 .top-inner,.container{max-width:1160px;margin:auto;padding-left:28px;padding-right:28px}
 .top-inner{height:76px;display:flex;align-items:center;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:12px;color:#fff;text-decoration:none;font-size:19px;font-weight:800;line-height:1.1;letter-spacing:-.6px}
