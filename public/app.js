@@ -51,6 +51,7 @@ const crownSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentC
 let options = { teams: [], timers: [] };
 let session = null, room = null, stream = null, mode = 'create', preview = null, toastTimer, tickTimer = null, clockOffset = 0, pendingBid = false;
 let catalogue = [], catalogueFormat = null, activeTab = 'squads', seenChatCount = 0, lastPhase = null;
+const seenPrivateCounts = {};
 const expandedSquads = new Set(), expandedSets = new Set([1]);
 let playerFilter = { q: '', role: 'All', status: 'All' }, unsoldQuery = '';
 let tradePartner = '', giveIds = new Set(), receiveIds = new Set(), tradeSearchA = '', tradeSearchB = '', faQuery = '';
@@ -811,10 +812,24 @@ function updateAuction() {
 }
 function updateChatBadge() {
   const btn = document.querySelector('#chat-tab-btn');
-  if (!btn) return;
-  const total = (room?.chat || []).length;
-  const unread = activeTab === 'chat' ? 0 : Math.max(0, total - seenChatCount);
-  btn.textContent = unread ? `Chat (${unread})` : 'Chat';
+  if (btn) {
+    const total = (room?.chat || []).length;
+    const unread = activeTab === 'chat' ? 0 : Math.max(0, total - seenChatCount);
+    btn.innerHTML = unread ? `Chat<span class="notif-badge">${unread}</span>` : 'Chat';
+  }
+  const phaseBtn = document.querySelector('#phase-tab-btn');
+  if (phaseBtn && room?.phase === 'trading' && room.trading?.privateChats) {
+    const viewingTrading = activeTab === 'auction';
+    if (viewingTrading && tradePartner) {
+      seenPrivateCounts[tradePartner] = (room.trading.privateChats[tradePartner] || []).length;
+    }
+    let unreadPrivate = 0;
+    for (const [team, msgs] of Object.entries(room.trading.privateChats)) {
+      const seen = seenPrivateCounts[team] || 0;
+      if (msgs.length > seen) unreadPrivate += msgs.length - seen;
+    }
+    phaseBtn.innerHTML = unreadPrivate ? `Trading<span class="notif-badge">${unreadPrivate}</span>` : 'Trading';
+  }
 }
 function renderBubbles(msgs, myId) {
   if (!msgs.length) return '<p class="sub" style="margin:auto;text-align:center">No messages yet.</p>';
@@ -936,7 +951,9 @@ function renderTradingPanel(me) {
   if (sel) {
     sel.innerHTML = otherTeams.map(t => {
       const m = room.members.find(mem => mem.team === t);
-      return `<option value="${escape(t)}"${t === tradePartner ? ' selected' : ''}>${escape(t)}${m ? ` (${escape(m.name)})` : ''}</option>`;
+      const pMsgs = (room.trading?.privateChats || {})[t] || [];
+      const unread = (activeTab === 'auction' && t === tradePartner) ? 0 : Math.max(0, pMsgs.length - (seenPrivateCounts[t] || 0));
+      return `<option value="${escape(t)}"${t === tradePartner ? ' selected' : ''}>${escape(t)}${m ? ` (${escape(m.name)})` : ''}${unread ? ` (${unread} new)` : ''}</option>`;
     }).join('');
   }
   renderTradingDynamic(me);
@@ -1021,6 +1038,7 @@ function renderTradingDynamic(me) {
 
     const pBox = panel.querySelector('#private-chat-box');
     const pMsgs = (room.trading.privateChats || {})[partner.name] || [];
+    if (activeTab === 'auction') seenPrivateCounts[partner.name] = pMsgs.length;
     if (changed('pchat-' + partner.name, pMsgs)) {
       smartChatUpdate(pBox, renderBubbles(pMsgs, session?.memberId));
     }
