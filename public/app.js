@@ -54,7 +54,7 @@ let catalogue = [], catalogueFormat = null, activeTab = 'squads', seenChatCount 
 const expandedSquads = new Set(), expandedSets = new Set([1]);
 let playerFilter = { q: '', role: 'All', status: 'All' }, unsoldQuery = '';
 let tradePartner = '', giveIds = new Set(), receiveIds = new Set(), tradeSearchA = '', tradeSearchB = '', faQuery = '';
-let xiDraftIds = [], xiCaptain = '', xiVice = '', xiSearch = '', xiLoadedSub = false, splitPercent = 44;
+let xiDraftIds = [], xiCaptain = '', xiVice = '', xiSearch = '', xiLoadedSub = false, splitPercent = 44, tradeSplitPercent = 58;
 let squadsQuery = '', activityQuery = '';
 const draftSetup = { name: '', team: '', format: 'ODI', timer: 5, code: '' };
 const lastKeys = {};
@@ -371,9 +371,7 @@ function updateLobby() {
   const chatBox = document.querySelector('#lobby-chat-box');
   if (chatBox && changed('lobby-chat', room.chat || [])) {
     const msgs = room.chat || [];
-    smartChatUpdate(chatBox, msgs.length ? msgs.map(m => `<div class="chat-msg ${m.type === 'system' ? 'system' : ''}">
-      ${m.type === 'system' ? escape(m.text) : `<strong>${escape(m.team)} (${escape(m.senderName)}):</strong> ${escape(m.text)}`}
-    </div>`).join('') : '<p class="sub">No messages yet.</p>');
+    smartChatUpdate(chatBox, renderBubbles(msgs, session?.memberId));
   }
   if (changed('lobby-cat', [catalogue.length, document.querySelector('#lobby-cat-search')?.value || ''])) {
     renderLobbyCatalogue();
@@ -818,14 +816,23 @@ function updateChatBadge() {
   const unread = activeTab === 'chat' ? 0 : Math.max(0, total - seenChatCount);
   btn.textContent = unread ? `Chat (${unread})` : 'Chat';
 }
+function renderBubbles(msgs, myId) {
+  if (!msgs.length) return '<p class="sub" style="margin:auto;text-align:center">No messages yet.</p>';
+  let prevSender = null;
+  return msgs.map(m => {
+    if (m.type === 'system') { prevSender = null; return `<div class="chat-bubble system">${escape(m.text)}</div>`; }
+    const mine = m.senderId === myId;
+    const showSender = !mine && m.senderId !== prevSender;
+    prevSender = m.senderId;
+    return `<div class="chat-bubble ${mine ? 'mine' : 'theirs'}">${showSender ? `<span class="sender">${escape(m.senderName)}${m.team ? ` · ${escape(m.team)}` : ''}</span>` : ''}${escape(m.text)}</div>`;
+  }).join('');
+}
 function renderMainChat() {
   const box = document.querySelector('#main-chat-box');
   if (!box) return;
   const msgs = room?.chat || [];
   if (!changed('main-chat', msgs)) return;
-  smartChatUpdate(box, msgs.length ? msgs.map(m => `<div class="chat-msg ${m.type === 'system' ? 'system' : ''}">
-    ${m.type === 'system' ? escape(m.text) : `<strong>${escape(m.team)} (${escape(m.senderName)}):</strong> ${escape(m.text)}`}
-  </div>`).join('') : '<p class="sub">No messages yet.</p>');
+  smartChatUpdate(box, renderBubbles(msgs, session?.memberId));
 }
 function renderTradingPanel(me) {
   const panel = document.querySelector('#trading-panel');
@@ -837,7 +844,7 @@ function renderTradingPanel(me) {
 
   if (!panel.querySelector('#trade-shell')) {
     panel.innerHTML = `<div id="trade-shell">
-      ${me.team && otherTeams.length ? `<div class="chat-split" style="margin-bottom:18px">
+      ${me.team && otherTeams.length ? `<div class="chat-split" id="trade-split" style="--trade-split:${tradeSplitPercent}%;margin-bottom:18px">
         <div class="card">
           <div class="auction-top">
             <h3>Private Chat · <span id="pchat-partner"></span></h3>
@@ -851,6 +858,7 @@ function renderTradingPanel(me) {
             <button class="primary" type="submit">Send</button>
           </form>
         </div>
+        <div class="split-resizer" id="trade-resizer" role="separator" aria-orientation="vertical" aria-label="Resize private chat and trade proposal"></div>
         <div class="card">
           <h3>Trade Agreement &amp; Proposal</h3>
           <p class="sub" style="margin-bottom:8px">Search and pick players for each side, then propose and confirm.</p>
@@ -878,6 +886,28 @@ function renderTradingPanel(me) {
       </div>
     </div>`;
 
+    const tradeSplit = panel.querySelector('#trade-split');
+    const tradeResizer = panel.querySelector('#trade-resizer');
+    if (tradeSplit && tradeResizer) {
+      tradeResizer.onpointerdown = e => {
+        e.preventDefault();
+        tradeResizer.setPointerCapture(e.pointerId);
+        tradeResizer.classList.add('dragging');
+        const onMove = ev => {
+          const rect = tradeSplit.getBoundingClientRect();
+          if (!rect.width) return;
+          tradeSplitPercent = Math.min(72, Math.max(32, ((ev.clientX - rect.left) / rect.width) * 100));
+          tradeSplit.style.setProperty('--trade-split', tradeSplitPercent.toFixed(1) + '%');
+        };
+        const onUp = () => {
+          tradeResizer.classList.remove('dragging');
+          tradeResizer.removeEventListener('pointermove', onMove);
+          tradeResizer.removeEventListener('pointerup', onUp);
+        };
+        tradeResizer.addEventListener('pointermove', onMove);
+        tradeResizer.addEventListener('pointerup', onUp);
+      };
+    }
     const sel = panel.querySelector('#trade-partner');
     if (sel) sel.onchange = e => { tradePartner = e.target.value; receiveIds.clear(); renderTradingDynamic(me); };
     const sA = panel.querySelector('#trade-search-a');
@@ -992,7 +1022,7 @@ function renderTradingDynamic(me) {
     const pBox = panel.querySelector('#private-chat-box');
     const pMsgs = (room.trading.privateChats || {})[partner.name] || [];
     if (changed('pchat-' + partner.name, pMsgs)) {
-      smartChatUpdate(pBox, pMsgs.length ? pMsgs.map(m => `<div class="chat-msg"><strong>${escape(m.team)} (${escape(m.senderName)}):</strong> ${escape(m.text)}</div>`).join('') : '<p class="sub">No private messages yet.</p>');
+      smartChatUpdate(pBox, renderBubbles(pMsgs, session?.memberId));
     }
   }
 
