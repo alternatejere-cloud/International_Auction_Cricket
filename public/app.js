@@ -1,6 +1,10 @@
 const main = document.querySelector('#main');
 const toast = document.querySelector('#toast');
 const catDialog = document.querySelector('#catalogue-dialog');
+const logoDialog = document.querySelector('#logo-dialog');
+document.querySelector('#logo-button').onclick = () => logoDialog.showModal();
+document.querySelector('#close-logo').onclick = () => logoDialog.close();
+logoDialog.onclick = e => { if (e.target === logoDialog) logoDialog.close(); };
 const catCache = {};
 let catFormat = 'ODI';
 async function openCatalogueDialog() {
@@ -156,11 +160,7 @@ function select(id, values, selected) {
 }
 function home() {
   stream?.close(); stream = null; clearInterval(tickTimer); tickTimer = null; room = null; session = null;
-  main.innerHTML = `<section class="hero"><div class="hero-copy">
-    <div class="eyebrow">Multiplayer cricket experience</div>
-    <h1>International Cricket Auction</h1>
-    <p>Bring your squad together, build your team and compete in a live international player auction.</p>
-    </div>${art}</section>
+  main.innerHTML = `<section class="hero hero-banner"><img src="/hero.jpg" alt="International Cricket Auction — Bring your squad together, build your team and compete in a live international player auction."></section>
     <div class="section-heading"><div><h2>Room setup</h2><p class="sub">Create a new auction room or join your group.</p></div></div>
     <div class="flow"><section class="card" id="setup"></section>
     <aside class="card"><h3>Auction overview</h3><p class="sub">The essentials for every room</p>
@@ -682,7 +682,33 @@ function updateAuction() {
   if (changed('sticky', stickyKey)) {
     if (room.phase === 'complete') {
       banner.innerHTML = `<div><span class="set-pill">Final Reveal</span> <strong style="margin-left:8px">Final Playing XIs</strong> <span class="sub">· All participating teams revealed below</span></div>
-        <button class="primary" id="end-to-dashboard" type="button">End &amp; return to dashboard</button>`;
+        <div class="actions">
+          <button class="text-button" id="copy-all-xis" type="button">Copy all XIs</button>
+          <button class="text-button" id="pdf-all-xis" type="button">Save as PDF</button>
+          <button class="primary" id="end-to-dashboard" type="button">End &amp; return to dashboard</button>
+        </div>`;
+      banner.querySelector('#copy-all-xis').onclick = async () => {
+        const revealed = room.xi?.revealed || [];
+        const text = revealed.map(entry => {
+          const xi = entry.xi;
+          if (!xi) return `${entry.team} (${entry.memberName}) — ${entry.status}`;
+          const cap = xi.players.find(p => p.id === xi.captainId)?.name || '';
+          const vc = xi.players.find(p => p.id === xi.viceCaptainId)?.name || '';
+          const wk = xi.players.find(p => p.role === 'Wicketkeeper')?.name || '';
+          const lines = xi.players.map((p, i) => `  ${i + 1}. ${p.name} (${p.role})${p.id === xi.captainId ? ' [C]' : ''}${p.id === xi.viceCaptainId ? ' [VC]' : ''}`);
+          return `${entry.team} (${entry.memberName})\nC: ${cap} | VC: ${vc} | WK: ${wk}\n${lines.join('\n')}`;
+        }).join('\n\n');
+        try {
+          await navigator.clipboard.writeText(`International Cricket Auction — Room ${room.code} (${room.format})\n\n${text}`);
+          notify('All Playing XIs copied.');
+        } catch {
+          notify('Unable to copy automatically.');
+        }
+      };
+      banner.querySelector('#pdf-all-xis').onclick = () => {
+        switchTab('auction');
+        window.print();
+      };
       banner.querySelector('#end-to-dashboard').onclick = async () => {
         if (!await askConfirm('Return to dashboard?', 'Exit this completed auction and return to the home dashboard.', 'Back to dashboard')) return;
         exitRoom();

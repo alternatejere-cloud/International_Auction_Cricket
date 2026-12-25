@@ -3,24 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10233f">
+  <meta name="theme-color" content="#0F0D18">
   <title>International Cricket Auction</title>
   <link rel="icon" href="/logo.jpg" type="image/jpeg">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="top-inner">
-      <a class="brand" href="/" aria-label="Cricket Auction home">
-        <span class="brand-mark"><img src="/logo.jpg" alt="Global Cricket Auction logo"></span>
-        <span>Cricket Auction <small>International</small></span>
-      </a>
-      <div class="actions">
-        <button class="text-button" id="catalogue-button" type="button">Player Catalogue</button>
-      </div>
+    <div class="header-banner-wrap">
+      <img src="/header.jpg" alt="Cricket Auction International" class="header-banner-img">
+      <button class="header-hit hit-logo" id="logo-button" type="button" aria-label="View logo"></button>
+      <a class="header-hit hit-home" href="/" aria-label="Cricket Auction home"></a>
+      <button class="header-hit hit-catalogue" id="catalogue-button" type="button" aria-label="Player Catalogue"></button>
     </div>
   </header>
   <main id="main" class="container"></main>
+  <dialog id="logo-dialog" style="padding:14px;background:var(--surface);max-width:min(420px,calc(100% - 32px))">
+    <div class="dialog-head" style="margin-bottom:10px"><h3>Global Cricket Auction</h3><button class="text-button" id="close-logo" type="button">Close</button></div>
+    <img src="/logo.jpg" alt="Global Cricket Auction logo" style="width:100%;height:auto;border-radius:14px;display:block">
+  </dialog>
   <dialog id="catalogue-dialog" class="wide-dialog">
     <div class="dialog-head">
       <div><h2>Browse players</h2><p class="sub">Explore the full player pool by format without joining a room.</p></div>
