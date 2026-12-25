@@ -30,14 +30,16 @@ button{cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.45}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--lavender);outline-offset:2px}
 
-.topbar{position:sticky;top:0;z-index:10;background:#0b0d17;border-bottom:1px solid var(--line)}
-.header-banner-wrap{position:relative;max-width:1400px;margin:auto;line-height:0}
+.topbar{position:sticky;top:0;z-index:10;background:#0b0d17;border-bottom:0}
+.header-banner-wrap{position:relative;max-width:none;width:100%;margin:auto;line-height:0}
+.header-banner-wrap::after{content:"";position:absolute;left:0;right:0;bottom:0;height:28%;background:linear-gradient(180deg, transparent 0%, rgba(15,13,24,0.88) 100%);pointer-events:none}
 .header-banner-img{width:100%;height:auto;display:block}
-.header-hit{position:absolute;top:14%;bottom:14%;background:transparent;border:0;padding:0;cursor:pointer;border-radius:10px}
-.header-hit:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.header-hit{position:absolute;top:14%;bottom:14%;background:transparent;border:0;padding:0;cursor:pointer;border-radius:10px;outline:none}
+.header-hit:focus,.header-hit:focus-visible{outline:none}
 .hit-logo{left:3%;width:5%}
 .hit-home{left:8.5%;width:18%}
-.hit-catalogue{right:1.2%;width:13.5%}
+.header-cat-btn{position:absolute;right:20px;bottom:14px;z-index:2;border:1px solid rgba(196,181,253,0.28);background:rgba(26,23,38,0.88);backdrop-filter:blur(8px);color:#fff;padding:8px 16px;border-radius:99px;font-weight:750;font-size:13px;line-height:1.1;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.45);transition:background .15s,border-color .15s}
+.header-cat-btn:hover{background:#2d2842;border-color:var(--gold);color:var(--gold)}
 .top-inner,.container{max-width:1160px;margin:auto;padding-left:28px;padding-right:28px}
 .top-inner{height:76px;display:flex;align-items:center;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:12px;color:#fff;text-decoration:none;font-size:19px;font-weight:800;line-height:1.1;letter-spacing:-.6px}
