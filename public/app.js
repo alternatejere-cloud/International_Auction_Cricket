@@ -160,7 +160,7 @@ function select(id, values, selected) {
 }
 function home() {
   stream?.close(); stream = null; clearInterval(tickTimer); tickTimer = null; room = null; session = null;
-  main.innerHTML = `<section class="hero hero-banner"><img src="/hero.jpg" alt="International Cricket Auction — Bring your squad together, build your team and compete in a live international player auction."></section>
+  main.innerHTML = `<section class="hero hero-banner"><img src="/hero.jpg" alt="Global Cricket Auction — One World. One Game. One Ultimate XI."></section>
     <div class="section-heading"><div><h2>Room setup</h2><p class="sub">Create a new auction room or join your group.</p></div></div>
     <div class="flow"><section class="card" id="setup"></section>
     <aside class="card"><h3>Auction overview</h3><p class="sub">The essentials for every room</p>
