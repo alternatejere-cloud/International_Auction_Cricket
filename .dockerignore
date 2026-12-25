@@ -1,0 +1,6 @@
+.git
+node_modules
+test
+*.csv
+REQUIREMENTS.md
+.DS_Store

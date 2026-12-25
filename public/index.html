@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10233f">
+  <title>International Cricket Auction</title>
+  <link rel="icon" href="/logo.jpg" type="image/jpeg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="/" aria-label="Cricket Auction home">
+        <span class="brand-mark"><img src="/logo.jpg" alt="Global Cricket Auction logo"></span>
+        <span>Cricket Auction <small>International</small></span>
+      </a>
+      <div class="actions">
+        <button class="text-button" id="catalogue-button" type="button">Player Catalogue</button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="container"></main>
+  <dialog id="catalogue-dialog" class="wide-dialog">
+    <div class="dialog-head">
+      <div><h2>Browse players</h2><p class="sub">Explore the full player pool by format without joining a room.</p></div>
+      <button class="text-button" id="close-catalogue" type="button">Close</button>
+    </div>
+    <div class="tabs" style="margin:14px 0">
+      <button class="tab active" id="cat-tab-odi" type="button">ODI (252)</button>
+      <button class="tab" id="cat-tab-test" type="button">Test (252)</button>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <div class="field" style="margin-top:0"><label for="cat-search">Search players</label><input id="cat-search" placeholder="Name or country"></div>
+      <div class="field" style="margin-top:0"><label for="cat-role">Role</label>
+        <select id="cat-role"><option value="All">All roles</option><option>Batsman</option><option>Bowler</option><option>All-rounder</option><option>Wicketkeeper</option></select>
+      </div>
+    </div>
+    <div id="cat-count" class="sub" style="margin-bottom:8px"></div>
+    <div class="cat-table-head"><span>Player</span><span>Role</span><span>Country</span><span>Base</span></div>
+    <div id="cat-list" class="cat-list"></div>
+  </dialog>
+  <dialog id="confirm-dialog">
+    <div class="dialog-head"><h3 id="confirm-title">Confirm action</h3><button class="text-button" id="confirm-close" type="button">Close</button></div>
+    <p class="sub" id="confirm-message" style="margin:12px 0 18px"></p>
+    <div class="actions" style="justify-content:flex-end">
+      <button class="text-button" id="confirm-cancel" type="button">Cancel</button>
+      <button class="primary" id="confirm-ok" type="button">Confirm</button>
+    </div>
+  </dialog>
+  <dialog id="correct-dialog">
+    <div class="dialog-head"><h3 id="correct-title">Correct sale</h3><button class="text-button" id="correct-close" type="button">Close</button></div>
+    <form id="correct-form">
+      <div class="field"><label for="correct-team">Assign to</label><select id="correct-team"></select></div>
+      <div class="field"><label for="correct-reason">Reason</label><input id="correct-reason" maxlength="200" required placeholder="Reason for correction"></div>
+      <div class="actions" style="justify-content:flex-end;margin-top:16px">
+        <button class="text-button" id="correct-cancel" type="button">Cancel</button>
+        <button class="primary" type="submit">Save correction</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
