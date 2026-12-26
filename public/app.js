@@ -655,7 +655,7 @@ function syncPhaseTab() {
     playersBtn.classList.toggle('hidden', hidePlayers);
     if (hidePlayers && activeTab === 'players') switchTab('auction');
   }
-  const labels = { unsold: 'Unsold', trading: 'Private Chat', xi: 'Playing XI', complete: 'Playing XI' };
+  const labels = { unsold: 'Unsold', trading: 'Private chat', xi: 'Playing XI', complete: 'Playing XI' };
   const label = labels[room.phase];
   if (label) {
     btn.textContent = label;
@@ -872,7 +872,7 @@ function updateChatBadge() {
   if (btn) {
     const total = (room?.chat || []).length;
     const unread = activeTab === 'chat' ? 0 : Math.max(0, total - seenChatCount);
-    const label = room?.phase === 'trading' ? 'Main Chat' : 'Chat';
+    const label = room?.phase === 'trading' ? 'Trade' : 'Chat';
     btn.innerHTML = unread ? `${label}<span class="notif-badge">${unread}</span>` : label;
   }
   const phaseBtn = document.querySelector('#phase-tab-btn');
@@ -886,7 +886,7 @@ function updateChatBadge() {
       const seen = seenPrivateCounts[team] || 0;
       if (msgs.length > seen) unreadPrivate += msgs.length - seen;
     }
-    phaseBtn.innerHTML = unreadPrivate ? `Private Chat<span class="notif-badge">${unreadPrivate}</span>` : 'Private Chat';
+    phaseBtn.innerHTML = unreadPrivate ? `Private chat<span class="notif-badge">${unreadPrivate}</span>` : 'Private chat';
   }
 }
 function renderBubbles(msgs, myId) {
