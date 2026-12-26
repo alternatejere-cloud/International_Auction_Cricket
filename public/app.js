@@ -454,14 +454,18 @@ function renderAuction() {
           </div>
         </section>
         <section id="tab-chat" class="${activeTab === 'chat' ? '' : 'hidden'}">
-          <div class="card">
-            <h3>Room chat</h3>
-            <p class="sub" style="margin-bottom:10px">Shared with all members and spectators (latest 50 messages, up to 160 chars).</p>
-            <div class="chat-box" id="main-chat-box"></div>
-            <form class="chat-form" id="main-chat-form">
-              <input id="main-chat-input" maxlength="160" placeholder="Write a message…" required autocomplete="off">
-              <button class="primary" type="submit">Send</button>
-            </form>
+          <div class="chat-split full-pane" id="main-chat-split" style="--trade-split:${tradeSplitPercent}%">
+            <div class="card">
+              <h3>Main chat</h3>
+              <p class="sub" style="margin-bottom:10px">Shared with all members and spectators (latest 50 messages, up to 160 chars).</p>
+              <div class="chat-box" id="main-chat-box"></div>
+              <form class="chat-form" id="main-chat-form">
+                <input id="main-chat-input" maxlength="160" placeholder="Write a message…" required autocomplete="off">
+                <button class="primary" type="submit">Send</button>
+              </form>
+            </div>
+            <div class="split-resizer hidden" id="main-trade-resizer" role="separator" aria-orientation="vertical" aria-label="Resize main chat and trade proposal"></div>
+            <div id="trade-agreement-slot" class="hidden"></div>
           </div>
         </section>
       </div>
@@ -491,6 +495,28 @@ function renderAuction() {
     };
   }
 
+  const mainTradeSplit = document.querySelector('#main-chat-split');
+  const mainTradeResizer = document.querySelector('#main-trade-resizer');
+  if (mainTradeSplit && mainTradeResizer) {
+    mainTradeResizer.onpointerdown = e => {
+      e.preventDefault();
+      mainTradeResizer.setPointerCapture(e.pointerId);
+      mainTradeResizer.classList.add('dragging');
+      const onMove = ev => {
+        const rect = mainTradeSplit.getBoundingClientRect();
+        if (!rect.width) return;
+        tradeSplitPercent = Math.min(72, Math.max(32, ((ev.clientX - rect.left) / rect.width) * 100));
+        mainTradeSplit.style.setProperty('--trade-split', tradeSplitPercent.toFixed(1) + '%');
+      };
+      const onUp = () => {
+        mainTradeResizer.classList.remove('dragging');
+        mainTradeResizer.removeEventListener('pointermove', onMove);
+        mainTradeResizer.removeEventListener('pointerup', onUp);
+      };
+      mainTradeResizer.addEventListener('pointermove', onMove);
+      mainTradeResizer.addEventListener('pointerup', onUp);
+    };
+  }
   document.querySelectorAll('.nav-tab').forEach(btn => {
     btn.onclick = () => switchTab(btn.dataset.tab);
   });
@@ -629,7 +655,7 @@ function syncPhaseTab() {
     playersBtn.classList.toggle('hidden', hidePlayers);
     if (hidePlayers && activeTab === 'players') switchTab('auction');
   }
-  const labels = { unsold: 'Unsold', trading: 'Trading', xi: 'Playing XI', complete: 'Playing XI' };
+  const labels = { unsold: 'Unsold', trading: 'Private Chat', xi: 'Playing XI', complete: 'Playing XI' };
   const label = labels[room.phase];
   if (label) {
     btn.textContent = label;
@@ -846,7 +872,8 @@ function updateChatBadge() {
   if (btn) {
     const total = (room?.chat || []).length;
     const unread = activeTab === 'chat' ? 0 : Math.max(0, total - seenChatCount);
-    btn.innerHTML = unread ? `Chat<span class="notif-badge">${unread}</span>` : 'Chat';
+    const label = room?.phase === 'trading' ? 'Main Chat' : 'Chat';
+    btn.innerHTML = unread ? `${label}<span class="notif-badge">${unread}</span>` : label;
   }
   const phaseBtn = document.querySelector('#phase-tab-btn');
   if (phaseBtn && room?.phase === 'trading' && room.trading?.privateChats) {
@@ -859,7 +886,7 @@ function updateChatBadge() {
       const seen = seenPrivateCounts[team] || 0;
       if (msgs.length > seen) unreadPrivate += msgs.length - seen;
     }
-    phaseBtn.innerHTML = unreadPrivate ? `Trading<span class="notif-badge">${unreadPrivate}</span>` : 'Trading';
+    phaseBtn.innerHTML = unreadPrivate ? `Private Chat<span class="notif-badge">${unreadPrivate}</span>` : 'Private Chat';
   }
 }
 function renderBubbles(msgs, myId) {
@@ -882,48 +909,34 @@ function renderMainChat() {
 }
 function renderTradingPanel(me) {
   const panel = document.querySelector('#trading-panel');
+  const mainChatSplit = document.querySelector('#main-chat-split');
+  const mainTradeResizer = document.querySelector('#main-trade-resizer');
+  const agreeSlot = document.querySelector('#trade-agreement-slot');
   if (!panel) return;
-  if (room.phase !== 'trading' || !room.trading) { panel.classList.add('hidden'); return; }
+  const inTrading = room.phase === 'trading' && Boolean(room.trading);
+  if (mainChatSplit) mainChatSplit.classList.toggle('full-pane', !inTrading);
+  if (mainTradeResizer) mainTradeResizer.classList.toggle('hidden', !inTrading);
+  if (agreeSlot) agreeSlot.classList.toggle('hidden', !inTrading);
+  if (!inTrading) { panel.classList.add('hidden'); return; }
   panel.classList.remove('hidden');
   const otherTeams = room.teams.filter(t => t.name !== me.team).map(t => t.name);
   if (!tradePartner || !otherTeams.includes(tradePartner)) tradePartner = otherTeams[0] || '';
 
   if (!panel.querySelector('#trade-shell')) {
     panel.innerHTML = `<div id="trade-shell">
-      ${me.team && otherTeams.length ? `<div class="chat-split" id="trade-split" style="--trade-split:${tradeSplitPercent}%;margin-bottom:18px">
-        <div class="card">
-          <div class="auction-top">
-            <h3>Private Chat · <span id="pchat-partner"></span></h3>
-            <label style="display:flex;align-items:center;gap:8px">Member
-              <select id="trade-partner" style="width:auto;min-height:38px"></select>
-            </label>
-          </div>
-          <div class="chat-box" id="private-chat-box"></div>
-          <form class="chat-form" id="private-chat-form">
-            <input id="private-chat-input" maxlength="160" placeholder="Discuss trade privately…" required autocomplete="off">
-            <button class="primary" type="submit">Send</button>
-          </form>
+      ${me.team && otherTeams.length ? `<div class="card" style="margin-bottom:18px">
+        <div class="auction-top">
+          <h3>Private Chat · <span id="pchat-partner"></span></h3>
+          <label style="display:flex;align-items:center;gap:8px">Member
+            <select id="trade-partner" style="width:auto;min-height:38px"></select>
+          </label>
         </div>
-        <div class="split-resizer" id="trade-resizer" role="separator" aria-orientation="vertical" aria-label="Resize private chat and trade proposal"></div>
-        <div class="card">
-          <h3>Trade Agreement &amp; Proposal</h3>
-          <p class="sub" style="margin-bottom:8px">Search and pick players for each side, then propose and confirm.</p>
-          <div class="compact-pickers">
-            <div>
-              <input id="trade-search-a" placeholder="Search your squad…" value="${escape(tradeSearchA)}" style="margin-bottom:6px">
-              <select id="pick-give"></select>
-              <div class="pill-list" id="give-pills"></div>
-            </div>
-            <div>
-              <input id="trade-search-b" placeholder="Search partner squad…" value="${escape(tradeSearchB)}" style="margin-bottom:6px">
-              <select id="pick-receive"></select>
-              <div class="pill-list" id="receive-pills"></div>
-            </div>
-          </div>
-          <div id="proposal-summary"></div>
-          <div class="actions" id="trade-actions"></div>
-        </div>
-      </div>` : `<div class="card" style="margin-bottom:18px"><h3>Trade Window</h3><p class="sub">Spectators can follow completed trades in the <strong>Chat</strong> tab and browse squads in <strong>Squads</strong>.</p></div>`}
+        <div class="chat-box" id="private-chat-box"></div>
+        <form class="chat-form" id="private-chat-form">
+          <input id="private-chat-input" maxlength="160" placeholder="Discuss trade privately…" required autocomplete="off">
+          <button class="primary" type="submit">Send</button>
+        </form>
+      </div>` : `<div class="card" style="margin-bottom:18px"><h3>Private Chat</h3><p class="sub">Spectators can follow completed trades in the <strong>Main Chat</strong> tab and browse squads in <strong>Squads</strong>.</p></div>`}
       <div class="card" style="margin-bottom:18px">
         <h3>Free Agent Pool (<span id="fa-count">0</span>)</h3>
         <p class="sub" style="margin-bottom:10px">Only players released by teams appear here. Any team under 25 players can claim one.</p>
@@ -932,38 +945,8 @@ function renderTradingPanel(me) {
       </div>
     </div>`;
 
-    const tradeSplit = panel.querySelector('#trade-split');
-    const tradeResizer = panel.querySelector('#trade-resizer');
-    if (tradeSplit && tradeResizer) {
-      tradeResizer.onpointerdown = e => {
-        e.preventDefault();
-        tradeResizer.setPointerCapture(e.pointerId);
-        tradeResizer.classList.add('dragging');
-        const onMove = ev => {
-          const rect = tradeSplit.getBoundingClientRect();
-          if (!rect.width) return;
-          tradeSplitPercent = Math.min(72, Math.max(32, ((ev.clientX - rect.left) / rect.width) * 100));
-          tradeSplit.style.setProperty('--trade-split', tradeSplitPercent.toFixed(1) + '%');
-        };
-        const onUp = () => {
-          tradeResizer.classList.remove('dragging');
-          tradeResizer.removeEventListener('pointermove', onMove);
-          tradeResizer.removeEventListener('pointerup', onUp);
-        };
-        tradeResizer.addEventListener('pointermove', onMove);
-        tradeResizer.addEventListener('pointerup', onUp);
-      };
-    }
     const sel = panel.querySelector('#trade-partner');
     if (sel) sel.onchange = e => { tradePartner = e.target.value; receiveIds.clear(); renderTradingDynamic(me); };
-    const sA = panel.querySelector('#trade-search-a');
-    if (sA) sA.oninput = e => { tradeSearchA = e.target.value; renderTradingDynamic(me); };
-    const sB = panel.querySelector('#trade-search-b');
-    if (sB) sB.oninput = e => { tradeSearchB = e.target.value; renderTradingDynamic(me); };
-    const pickG = panel.querySelector('#pick-give');
-    if (pickG) pickG.onchange = e => { if (e.target.value) { giveIds.add(e.target.value); e.target.value = ''; renderTradingDynamic(me); } };
-    const pickR = panel.querySelector('#pick-receive');
-    if (pickR) pickR.onchange = e => { if (e.target.value) { receiveIds.add(e.target.value); e.target.value = ''; renderTradingDynamic(me); } };
     const faS = panel.querySelector('#fa-search');
     if (faS) faS.oninput = e => { faQuery = e.target.value; renderTradingDynamic(me); };
     const pForm = panel.querySelector('#private-chat-form');
@@ -978,36 +961,79 @@ function renderTradingPanel(me) {
       } catch (err) { notify(err.message); }
     };
   }
-  const sel = panel.querySelector('#trade-partner');
-  if (sel) {
-    sel.innerHTML = otherTeams.map(t => {
-      const m = room.members.find(mem => mem.team === t);
-      const pMsgs = (room.trading?.privateChats || {})[t] || [];
-      const unread = (activeTab === 'auction' && t === tradePartner) ? 0 : Math.max(0, pMsgs.length - (seenPrivateCounts[t] || 0));
-      return `<option value="${escape(t)}"${t === tradePartner ? ' selected' : ''}>${escape(t)}${m ? ` (${escape(m.name)})` : ''}${unread ? ` (${unread} new)` : ''}</option>`;
-    }).join('');
+
+  if (agreeSlot && !agreeSlot.querySelector('#trade-agree-card')) {
+    agreeSlot.innerHTML = me.team && otherTeams.length ? `<div class="card" id="trade-agree-card">
+      <div class="auction-top">
+        <h3>Trade Agreement &amp; Proposal</h3>
+        <label style="display:flex;align-items:center;gap:8px">Partner
+          <select id="agree-partner" style="width:auto;min-height:38px"></select>
+        </label>
+      </div>
+      <p class="sub" style="margin-bottom:8px">Search and pick players for each side, then propose and confirm.</p>
+      <div class="compact-pickers">
+        <div>
+          <input id="trade-search-a" placeholder="Search your squad…" value="${escape(tradeSearchA)}" style="margin-bottom:6px">
+          <select id="pick-give"></select>
+          <div class="pill-list" id="give-pills"></div>
+        </div>
+        <div>
+          <input id="trade-search-b" placeholder="Search partner squad…" value="${escape(tradeSearchB)}" style="margin-bottom:6px">
+          <select id="pick-receive"></select>
+          <div class="pill-list" id="receive-pills"></div>
+        </div>
+      </div>
+      <div id="proposal-summary"></div>
+      <div class="actions" id="trade-actions"></div>
+    </div>` : `<div class="card" id="trade-agree-card"><h3>Trade Proposals</h3><p class="sub">Spectators can follow completed trades in Main Chat.</p></div>`;
+
+    const aSel = agreeSlot.querySelector('#agree-partner');
+    if (aSel) aSel.onchange = e => { tradePartner = e.target.value; receiveIds.clear(); renderTradingDynamic(me); };
+    const sA = agreeSlot.querySelector('#trade-search-a');
+    if (sA) sA.oninput = e => { tradeSearchA = e.target.value; renderTradingDynamic(me); };
+    const sB = agreeSlot.querySelector('#trade-search-b');
+    if (sB) sB.oninput = e => { tradeSearchB = e.target.value; renderTradingDynamic(me); };
+    const pickG = agreeSlot.querySelector('#pick-give');
+    if (pickG) pickG.onchange = e => { if (e.target.value) { giveIds.add(e.target.value); e.target.value = ''; renderTradingDynamic(me); } };
+    const pickR = agreeSlot.querySelector('#pick-receive');
+    if (pickR) pickR.onchange = e => { if (e.target.value) { receiveIds.add(e.target.value); e.target.value = ''; renderTradingDynamic(me); } };
   }
+
+  const partnerOpts = otherTeams.map(t => {
+    const m = room.members.find(mem => mem.team === t);
+    const pMsgs = (room.trading?.privateChats || {})[t] || [];
+    const unread = (activeTab === 'auction' && t === tradePartner) ? 0 : Math.max(0, pMsgs.length - (seenPrivateCounts[t] || 0));
+    return `<option value="${escape(t)}"${t === tradePartner ? ' selected' : ''}>${escape(t)}${m ? ` (${escape(m.name)})` : ''}${unread ? ` (${unread} new)` : ''}</option>`;
+  }).join('');
+  const sel = panel.querySelector('#trade-partner');
+  if (sel) sel.innerHTML = partnerOpts;
+  const aSel = agreeSlot?.querySelector('#agree-partner');
+  if (aSel) aSel.innerHTML = otherTeams.map(t => {
+    const m = room.members.find(mem => mem.team === t);
+    return `<option value="${escape(t)}"${t === tradePartner ? ' selected' : ''}>${escape(t)}${m ? ` (${escape(m.name)})` : ''}</option>`;
+  }).join('');
   renderTradingDynamic(me);
 }
 function renderTradingDynamic(me) {
   const panel = document.querySelector('#trading-panel');
+  const agreeSlot = document.querySelector('#trade-agreement-slot');
   if (!panel || room.phase !== 'trading' || !room.trading) return;
   const myTeam = room.teams.find(t => t.name === me.team);
   const partner = room.teams.find(t => t.name === tradePartner);
 
-  if (myTeam && partner) {
+  if (myTeam && partner && agreeSlot) {
     const partnerMember = room.members.find(m => m.team === partner.name);
     panel.querySelector('#pchat-partner').textContent = partnerMember ? `${partnerMember.name} (${partner.name})` : partner.name;
 
     const qA = tradeSearchA.trim().toLowerCase();
     const qB = tradeSearchB.trim().toLowerCase();
-    const pickG = panel.querySelector('#pick-give');
+    const pickG = agreeSlot.querySelector('#pick-give');
     if (pickG) {
       const availG = myTeam.squad.filter(p => !giveIds.has(p.id) && (!qA || p.name.toLowerCase().includes(qA) || p.role.toLowerCase().includes(qA)));
       pickG.innerHTML = `<option value="">+ Give from ${escape(myTeam.name)} (${availG.length})…</option>` +
         availG.map(p => `<option value="${escape(p.id)}">${escape(p.name)} (${escape(p.role)})</option>`).join('');
     }
-    const pickR = panel.querySelector('#pick-receive');
+    const pickR = agreeSlot.querySelector('#pick-receive');
     if (pickR) {
       const availR = partner.squad.filter(p => !receiveIds.has(p.id) && (!qB || p.name.toLowerCase().includes(qB) || p.role.toLowerCase().includes(qB)));
       pickR.innerHTML = `<option value="">+ Receive from ${escape(partner.name)} (${availR.length})…</option>` +
@@ -1016,10 +1042,10 @@ function renderTradingDynamic(me) {
 
     const mySelected = myTeam.squad.filter(p => giveIds.has(p.id));
     const theirSelected = partner.squad.filter(p => receiveIds.has(p.id));
-    panel.querySelector('#give-pills').innerHTML = mySelected.map(p => `<button class="pill-remove" data-g="${escape(p.id)}" type="button">${escape(p.name)} ×</button>`).join('') || '<span class="sub">No outgoing</span>';
-    panel.querySelector('#receive-pills').innerHTML = theirSelected.map(p => `<button class="pill-remove" data-r="${escape(p.id)}" type="button">${escape(p.name)} ×</button>`).join('') || '<span class="sub">No incoming</span>';
-    panel.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { giveIds.delete(b.dataset.g); renderTradingDynamic(me); });
-    panel.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { receiveIds.delete(b.dataset.r); renderTradingDynamic(me); });
+    agreeSlot.querySelector('#give-pills').innerHTML = mySelected.map(p => `<button class="pill-remove" data-g="${escape(p.id)}" type="button">${escape(p.name)} ×</button>`).join('') || '<span class="sub">No outgoing</span>';
+    agreeSlot.querySelector('#receive-pills').innerHTML = theirSelected.map(p => `<button class="pill-remove" data-r="${escape(p.id)}" type="button">${escape(p.name)} ×</button>`).join('') || '<span class="sub">No incoming</span>';
+    agreeSlot.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { giveIds.delete(b.dataset.g); renderTradingDynamic(me); });
+    agreeSlot.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { receiveIds.delete(b.dataset.r); renderTradingDynamic(me); });
 
     const prop = (room.trading.proposals || []).find(pr => (pr.teamA === myTeam.name && pr.teamB === partner.name) || (pr.teamB === myTeam.name && pr.teamA === partner.name));
     const isA = prop && prop.teamA === myTeam.name;
@@ -1029,7 +1055,7 @@ function renderTradingDynamic(me) {
       ? `<ul>${ids.map(id => `<li>${escape(teamObj.squad.find(p => p.id === id)?.name || id)}</li>`).join('')}</ul>`
       : `<p class="sub" style="margin-top:4px">None</p>`;
 
-    const propBox = panel.querySelector('#proposal-summary');
+    const propBox = agreeSlot.querySelector('#proposal-summary');
     if (propBox) {
       if (prop) {
         const myGiveIds = isA ? prop.fromAIds : prop.fromBIds;
@@ -1050,7 +1076,7 @@ function renderTradingDynamic(me) {
       }
     }
 
-    const actEl = panel.querySelector('#trade-actions');
+    const actEl = agreeSlot.querySelector('#trade-actions');
     actEl.innerHTML = `<button class="primary" id="propose-trade-btn" type="button" ${giveIds.size + receiveIds.size === 0 ? 'disabled' : ''}>${prop ? 'Update trade' : 'Propose trade'}</button>
       ${prop ? `<button class="text-button" id="confirm-trade-btn" type="button" ${iConfirmed ? 'disabled' : ''}>${iConfirmed ? 'Confirmed ✓ (waiting)' : 'Confirm trade'}</button>` : ''}`;
     actEl.querySelector('#propose-trade-btn').onclick = async () => {

@@ -163,6 +163,7 @@ dialog.wide-dialog{max-width:min(680px,calc(100% - 32px));width:100%}
 .auction-split.full-pane{grid-template-columns:1fr}
 .phase-banner{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-bottom:14px}
 .chat-split{display:grid;grid-template-columns:minmax(280px,var(--trade-split,58%)) 12px minmax(260px,1fr);gap:0;align-items:start}
+.chat-split.full-pane{grid-template-columns:1fr}
 .compact-pickers{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
 .proposal-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
 .proposal-col ul{margin:6px 0 0;padding-left:18px;font-size:13px;display:grid;gap:3px;color:#e5e7eb}
