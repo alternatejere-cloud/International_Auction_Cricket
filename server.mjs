@@ -13,7 +13,9 @@ const assets = new Map([
   ['/logo.jpg', ['logo.jpg', 'image/jpeg']],
   ['/hero.jpg', ['hero.jpg', 'image/jpeg']],
   ['/bg.jpg', ['bg.jpg', 'image/jpeg']],
-  ['/header.jpg', ['header.jpg', 'image/jpeg']]
+  ['/header.jpg', ['header.jpg', 'image/jpeg']],
+  ['/watermark-odi.jpg', ['watermark-odi.jpg', 'image/jpeg']],
+  ['/watermark-test.jpg', ['watermark-test.jpg', 'image/jpeg']]
 ]);
 
 export function createServer(store = new RoomStore()) {
