@@ -311,7 +311,17 @@ dialog.wide-dialog{max-width:min(680px,calc(100% - 32px));width:100%}
 /* Team Flags (identification only) */
 .team-flag{display:inline-flex;align-items:center;justify-content:center;line-height:1;margin-right:5px;vertical-align:middle}
 .team-flag-img{width:20px;height:14px;object-fit:cover;border-radius:2px;display:block;box-shadow:0 0 0 1px rgba(255,255,255,0.18)}
+.team-crest-svg{width:22px;height:22px;display:block;flex:none}
+.team-crest-img{width:24px;height:22px;object-fit:contain;border-radius:4px;display:block;flex:none;background:#162433;padding:1px;border:1px solid rgba(255,255,255,0.12)}
 .team-label{display:inline-flex;align-items:center;gap:2px;vertical-align:middle}
+.flag-select{position:relative;width:100%}
+.flag-select-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--mist);border-radius:10px;background:#0b1210;color:var(--text);padding:11px 12px;min-height:45px;text-align:left;cursor:pointer}
+.flag-select-btn:hover{border-color:rgba(212,175,55,0.45)}
+.flag-select-caret{color:var(--muted);font-size:12px;line-height:1}
+.flag-select-menu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:25;background:#101A17;border:1px solid rgba(212,175,55,0.38);border-radius:10px;padding:4px;box-shadow:0 14px 36px rgba(0,0,0,0.55);max-height:280px;overflow-y:auto;display:grid;gap:2px}
+.flag-select-option{width:100%;display:flex;align-items:center;border:0;border-radius:7px;background:transparent;color:var(--text);padding:9px 10px;text-align:left;font-size:14px;cursor:pointer}
+.flag-select-option:hover{background:#162420}
+.flag-select-option.selected{background:rgba(212,175,55,0.16);color:#F5D061;font-weight:700}
 
 /* Tier 1: Clean Broadcast Desk (< ₹10 Cr) */
 .sticky-auction.tier-1{border-radius:14px;border-width:1px;border-color:var(--mist);transition:border-color .2s}

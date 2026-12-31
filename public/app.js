@@ -38,7 +38,7 @@ async function renderCatalogueModal() {
     return `<div class="cat-row">
       <span><strong>${escape(p.name)}</strong> <span class="status-tag ${isLeg ? 'legend' : 'active'}" style="width:19px;height:19px;font-size:10px">${isLeg ? 'L' : 'A'}</span></span>
       <span class="sub">${escape(p.role)}</span>
-      <span class="sub">${escape(p.country)}</span>
+      <span class="sub" title="${escape(p.country)}">${teamFlag(p.country) || escape(p.country)}</span>
       <strong>${formatL(p.basePriceL)}</strong>
     </div>`;
   }).join('') : '<p class="sub" style="padding:12px 0">No matching players.</p>';
@@ -61,11 +61,28 @@ const TEAM_META = {
   'New Zealand': { flagCode: 'nz', color: '#475569' },
   Pakistan: { flagCode: 'pk', color: '#166534' },
   'Sri Lanka': { flagCode: 'lk', color: '#1e3a8a' },
-  'West Indies': { flagSvg: '<svg class="team-flag-img" viewBox="0 0 20 14" aria-hidden="true"><rect width="20" height="14" rx="2" fill="#7f1d1d"/><rect x="0" y="5.5" width="20" height="3" fill="#eab308" opacity="0.85"/><circle cx="10" cy="7" r="2.2" fill="#fef3c7"/></svg>', color: '#7f1d1d' }
+  'West Indies': { flagImg: '/logos/west-indies.png', color: '#7f1d1d' }
 };
+const TEAM_CREST = {
+  India: 'india',
+  Australia: 'australia',
+  'South Africa': 'south-africa',
+  England: 'england',
+  'New Zealand': 'new-zealand',
+  Pakistan: 'pakistan',
+  'Sri Lanka': 'sri-lanka',
+  'West Indies': 'west-indies'
+};
+const teamCrest = name => {
+  const slug = TEAM_CREST[name];
+  if (!slug) return '';
+  return `<span class="team-flag" aria-hidden="true"><img class="team-crest-img" src="/logos/${slug}.png" alt="" width="24" height="22" loading="lazy"></span>`;
+};
+const teamCrestLabel = name => name ? `<span class="team-label">${teamCrest(name)}${escape(name)}</span>` : '';
 const teamFlag = name => {
   const m = TEAM_META[name];
   if (!m) return '';
+  if (m.flagImg) return `<span class="team-flag" aria-hidden="true"><img class="team-crest-img" src="${m.flagImg}" alt="" width="22" height="20" loading="lazy"></span>`;
   if (m.flagSvg) return `<span class="team-flag" aria-hidden="true">${m.flagSvg}</span>`;
   return `<span class="team-flag" aria-hidden="true"><img class="team-flag-img" src="https://flagcdn.com/w40/${m.flagCode}.png" alt="" width="20" height="14" loading="lazy"></span>`;
 };
@@ -232,6 +249,17 @@ function setup() {
   const create = mode === 'create';
   const teamOptions = create ? [...options.teams, 'Spectator'] : preview ? [...preview.availableTeams, 'Spectator'] : [];
   const selectedTeam = teamOptions.includes(draftSetup.team) ? draftSetup.team : null;
+  const currentTeam = selectedTeam || teamOptions[0] || '';
+  const teamPickerHtml = `<div class="flag-select" id="team-select">
+      <input type="hidden" id="team" value="${escape(currentTeam)}">
+      <button type="button" class="flag-select-btn" id="team-select-btn" aria-haspopup="listbox" aria-expanded="false">
+        <span class="flag-select-value">${currentTeam === 'Spectator' ? escape(currentTeam) : teamCrestLabel(currentTeam)}</span>
+        <span class="flag-select-caret" aria-hidden="true">▾</span>
+      </button>
+      <div class="flag-select-menu hidden" id="team-select-menu" role="listbox">
+        ${teamOptions.map(t => `<button type="button" role="option" class="flag-select-option${t === currentTeam ? ' selected' : ''}" data-value="${escape(t)}" aria-selected="${t === currentTeam}">${t === 'Spectator' ? escape(t) : teamCrestLabel(t)}</button>`).join('')}
+      </div>
+    </div>`;
   panel.innerHTML = `<div class="tabs" aria-label="Room setup">
     <button class="tab ${create ? 'active' : ''}" id="create-tab" type="button">Create room</button>
     <button class="tab ${!create ? 'active' : ''}" id="join-tab" type="button">Join room</button></div>
@@ -240,12 +268,40 @@ function setup() {
     <form id="room-form">
     ${create ? '' : field('Room code', 'code', '<input id="code" placeholder="6-character code" maxlength="6" required autocomplete="off" value="' + escape(preview?.code || draftSetup.code) + '">')}
     ${field('Display name', 'name', '<input id="name" placeholder="Your name" maxlength="24" required autocomplete="nickname" value="' + escape(draftSetup.name) + '">')}
-    ${create || preview ? field('Team', 'team', select('team', teamOptions, selectedTeam)) : ''}
+    ${create || preview ? field('Team', 'team-select-btn', teamPickerHtml) : ''}
     ${create ? '<div class="row">' + field('Format', 'format', select('format', ['ODI','Test'], draftSetup.format)) +
       field('Bid timer', 'timer', '<select id="timer">' + options.timers.map(t => '<option' + (t === draftSetup.timer ? ' selected' : '') + ' value="' + t + '">' + t + ' seconds</option>').join('') + '</select>') + '</div>' : ''}
     ${!create && preview ? '<p class="sub">Room format · ' + escape(preview.format) + ' · ' + preview.timer + 's timer</p>' : ''}
     <p class="error hidden" id="form-error" role="alert"></p>
     <button class="primary full" type="submit">${create ? 'Create room' : preview ? 'Join room' : 'Find room'}</button></form>`;
+  const tsWrap = panel.querySelector('#team-select');
+  if (tsWrap) {
+    const tsBtn = tsWrap.querySelector('#team-select-btn');
+    const tsMenu = tsWrap.querySelector('#team-select-menu');
+    const tsInput = tsWrap.querySelector('#team');
+    const closeMenu = () => { tsMenu.classList.add('hidden'); tsBtn.setAttribute('aria-expanded', 'false'); };
+    tsBtn.onclick = e => {
+      e.stopPropagation();
+      const open = tsMenu.classList.toggle('hidden');
+      tsBtn.setAttribute('aria-expanded', String(!open));
+    };
+    tsMenu.querySelectorAll('.flag-select-option').forEach(opt => {
+      opt.onclick = () => {
+        const val = opt.dataset.value;
+        tsInput.value = val;
+        tsBtn.querySelector('.flag-select-value').innerHTML = val === 'Spectator' ? escape(val) : teamCrestLabel(val);
+        tsMenu.querySelectorAll('.flag-select-option').forEach(o => {
+          const sel = o === opt;
+          o.classList.toggle('selected', sel);
+          o.setAttribute('aria-selected', String(sel));
+        });
+        saveDraft();
+        closeMenu();
+      };
+    });
+    document.addEventListener('click', e => { if (!tsWrap.contains(e.target)) closeMenu(); });
+    tsWrap.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); tsBtn.focus(); } });
+  }
   panel.querySelectorAll('input, select').forEach(el => {
     el.addEventListener('input', saveDraft);
     el.addEventListener('change', saveDraft);

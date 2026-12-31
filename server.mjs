@@ -15,7 +15,15 @@ const assets = new Map([
   ['/bg.jpg', ['bg.jpg', 'image/jpeg']],
   ['/header.jpg', ['header.jpg', 'image/jpeg']],
   ['/watermark-odi.jpg', ['watermark-odi.jpg', 'image/jpeg']],
-  ['/watermark-test.jpg', ['watermark-test.jpg', 'image/jpeg']]
+  ['/watermark-test.jpg', ['watermark-test.jpg', 'image/jpeg']],
+  ['/logos/india.png', ['logos/india.png', 'image/png']],
+  ['/logos/australia.png', ['logos/australia.png', 'image/png']],
+  ['/logos/south-africa.png', ['logos/south-africa.png', 'image/png']],
+  ['/logos/england.png', ['logos/england.png', 'image/png']],
+  ['/logos/new-zealand.png', ['logos/new-zealand.png', 'image/png']],
+  ['/logos/pakistan.png', ['logos/pakistan.png', 'image/png']],
+  ['/logos/sri-lanka.png', ['logos/sri-lanka.png', 'image/png']],
+  ['/logos/west-indies.png', ['logos/west-indies.png', 'image/png']]
 ]);
 
 export function createServer(store = new RoomStore()) {
