@@ -94,7 +94,7 @@ function resolveCurrentPlayer(room, now) {
     finishAuctionRound(room);
   } else {
     const sold = auction.lastResult?.type === 'sold';
-    const animMs = !sold ? 0 : auction.lastResult.priceL > 2000 ? 1200 : 800;
+    const animMs = !sold ? 0 : auction.lastResult.priceL > 2000 ? 2200 : 800;
     auction.status = 'gap';
     auction.gapEndsAt = now + animMs + GAP_MS;
     auction.currentBidL = 0;

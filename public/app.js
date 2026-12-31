@@ -53,6 +53,39 @@ document.querySelector('#cat-role').onchange = () => renderCatalogueModal();
 const paddleIcon = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="2" width="14" height="12" rx="3"/><rect x="10.5" y="14" width="3" height="8" rx="1.5"/></svg>`;
 const gavelSvg = `<svg class="gavel-swing" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m14.7 3.3 6 6a1 1 0 0 1 0 1.4l-2.3 2.3a1 1 0 0 1-1.4 0l-.6-.6-3.1 3.1 3.6 3.6a1.5 1.5 0 0 1-2.1 2.1l-3.6-3.6-2.4 2.4a1 1 0 0 1-1.4 0L5.1 17.7a1 1 0 0 1 0-1.4l2.4-2.4-1.2-1.2a1 1 0 0 1 0-1.4l2.3-2.3a1 1 0 0 1 1.4 0l.6.6 3.1-3.1-.6-.6a1 1 0 0 1 0-1.4l1.6-1.2z"/></svg>`;
 const crownSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3v-2zm0-2 2-9 5 4 2-6 2 6 5-4 2 9H3z"/></svg>`;
+const TEAM_META = {
+  India: { flagCode: 'in', color: '#1d4ed8' },
+  Australia: { flagCode: 'au', color: '#eab308' },
+  'South Africa': { flagCode: 'za', color: '#15803d' },
+  England: { flagCode: 'gb-eng', color: '#dc2626' },
+  'New Zealand': { flagCode: 'nz', color: '#475569' },
+  Pakistan: { flagCode: 'pk', color: '#166534' },
+  'Sri Lanka': { flagCode: 'lk', color: '#1e3a8a' },
+  'West Indies': { flagSvg: '<svg class="team-flag-img" viewBox="0 0 20 14" aria-hidden="true"><rect width="20" height="14" rx="2" fill="#7f1d1d"/><rect x="0" y="5.5" width="20" height="3" fill="#eab308" opacity="0.85"/><circle cx="10" cy="7" r="2.2" fill="#fef3c7"/></svg>', color: '#7f1d1d' }
+};
+const teamFlag = name => {
+  const m = TEAM_META[name];
+  if (!m) return '';
+  if (m.flagSvg) return `<span class="team-flag" aria-hidden="true">${m.flagSvg}</span>`;
+  return `<span class="team-flag" aria-hidden="true"><img class="team-flag-img" src="https://flagcdn.com/w40/${m.flagCode}.png" alt="" width="20" height="14" loading="lazy"></span>`;
+};
+const teamColor = name => TEAM_META[name]?.color || '#244855';
+const teamLabel = name => name ? `<span class="team-label">${teamFlag(name)}${escape(name)}</span>` : '';
+let lastBidSeen = null;
+function ensureEclipse() {
+  let el = document.querySelector('#eclipse-overlay');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'eclipse-overlay';
+    el.className = 'eclipse-overlay hidden';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function hideEclipse() {
+  const el = document.querySelector('#eclipse-overlay');
+  if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
+}
 let options = { teams: [], timers: [] };
 let session = null, room = null, stream = null, mode = 'create', preview = null, toastTimer, tickTimer = null, clockOffset = 0, pendingBid = false;
 let catalogue = [], catalogueFormat = null, activeTab = 'squads', seenChatCount = 0, lastPhase = null;
@@ -160,6 +193,7 @@ function select(id, values, selected) {
   return '<select id="' + id + '" required>' + values.map(v => '<option value="' + escape(v) + '"' + (v === selected ? ' selected' : '') + '>' + escape(v) + '</option>').join('') + '</select>';
 }
 function home() {
+  hideEclipse();
   document.body.classList.remove('in-room', 'format-odi', 'format-test');
   stream?.close(); stream = null; clearInterval(tickTimer); tickTimer = null; room = null; session = null;
   main.innerHTML = `<section class="hero hero-banner"><img src="/hero.jpg" alt="Global Cricket Auction — One World. One Game. One Ultimate XI."></section>
@@ -317,8 +351,11 @@ function lobby() {
     const currentMe = room.members.find(m => m.id === session.memberId);
     const msg = currentMe?.spectator ? 'Leave this room?' : 'Your team will become available to other members.';
     if (!await askConfirm('Leave room?', msg, 'Leave room', true)) return;
-    try { await api('/rooms/' + room.code + '/leave', { token: session.token }); exitRoom(); }
-    catch (e) { notify(e.message); }
+    try { await api('/rooms/' + room.code + '/leave', { token: session.token }); }
+    catch (e) {
+      if (!/not found|expired|ended/i.test(e.message)) { notify(e.message); return; }
+    }
+    exitRoom();
   };
   document.querySelector('#lobby-cat-search').oninput = () => renderLobbyCatalogue();
   document.querySelector('#lobby-chat-form').onsubmit = async e => {
@@ -339,8 +376,8 @@ function updateLobby() {
   const bidders = room.members.filter(m => !m.spectator);
   const watchers = room.members.filter(m => m.spectator);
   const isHost = me.id === room.hostId;
-  const memberCard = m => `<div class="member"><div class="avatar">${escape((m.team || m.name).slice(0,2).toUpperCase())}</div>
-    <div class="member-info"><strong>${escape(m.team || 'Spectator')}</strong><span>${escape(m.name)}${m.id === session.memberId ? ' · You' : ''}${m.id === room.hostId ? ' · Host' : ''}</span></div>
+  const memberCard = m => `<div class="member"><div class="avatar">${m.team ? teamFlag(m.team) : escape(m.name.slice(0,2).toUpperCase())}</div>
+    <div class="member-info"><strong>${m.team ? teamLabel(m.team) : 'Spectator'}</strong><span>${escape(m.name)}${m.id === session.memberId ? ' · You' : ''}${m.id === room.hostId ? ' · Host' : ''}</span></div>
     <span class="badge ${m.ready ? 'ready' : ''}">${m.spectator ? 'Watching' : m.ready ? 'Ready' : 'Waiting'}</span></div>`;
 
   const membersCard = document.querySelector('#lobby-members-card');
@@ -437,11 +474,6 @@ function renderAuction() {
             <input id="squads-search" placeholder="Search teams or players in squads…" value="${escape(squadsQuery)}">
           </div>
           <div id="squads-list"></div>
-          <div class="card" id="activity-card" style="margin-top:14px">
-            <h3>Sale corrections & activity</h3>
-            <input id="activity-search" placeholder="Search corrections…" value="${escape(activityQuery)}" style="margin:10px 0">
-            <div id="activity-list"></div>
-          </div>
         </section>
         <section id="tab-players" class="${activeTab === 'players' ? '' : 'hidden'}">
           <div class="card">
@@ -532,7 +564,6 @@ function renderAuction() {
     } catch (err) { notify(err.message); }
   };
   document.querySelector('#squads-search').oninput = e => { squadsQuery = e.target.value; renderSquadsList(); };
-  document.querySelector('#activity-search').oninput = e => { activityQuery = e.target.value; renderSquadsList(); };
   document.querySelector('#p-search').oninput = e => { playerFilter.q = e.target.value; renderPlayersResults(); };
   document.querySelector('#p-role').onchange = e => { playerFilter.role = e.target.value; renderPlayersResults(); };
   document.querySelector('#p-status').onchange = e => { playerFilter.status = e.target.value; renderPlayersResults(); };
@@ -545,8 +576,11 @@ function renderAuction() {
     const currentMe = room.members.find(m => m.id === session.memberId);
     const msg = currentMe?.spectator ? 'You will leave this room.' : 'Your team will reset and its players will return to the unsold pool.';
     if (!await askConfirm('Leave room?', msg, 'Leave room', true)) return;
-    try { await api('/rooms/' + room.code + '/leave', { token: session.token }); exitRoom(); }
-    catch (e) { notify(e.message); }
+    try { await api('/rooms/' + room.code + '/leave', { token: session.token }); }
+    catch (e) {
+      if (!/not found|expired|ended/i.test(e.message)) { notify(e.message); return; }
+    }
+    exitRoom();
   };
   if (isHost) {
     document.querySelector('#pause-btn').onclick = async () => {
@@ -579,18 +613,21 @@ function updateTimerDisplay() {
   const pill = document.querySelector('#timer-pill');
   const bar = document.querySelector('#timer-bar-fill');
   const mTimer = document.querySelector('#m-timer');
+  const ecTimer = document.querySelector('#ec-timer');
   const a = room?.auction;
   if (!pill || !a) return;
   if (room.phase === 'complete' || a.status === 'complete') {
     pill.textContent = 'Complete'; pill.className = 'timer-pill paused';
     if (bar) { bar.style.width = '0%'; bar.className = 'timer-bar-fill'; }
     if (mTimer) mTimer.textContent = '';
+    if (ecTimer) ecTimer.textContent = '';
     return;
   }
   if (a.status === 'gap') {
     pill.textContent = 'Next player…'; pill.className = 'timer-pill paused';
     if (bar) { bar.style.width = '0%'; bar.className = 'timer-bar-fill'; }
     if (mTimer) mTimer.textContent = 'Next…';
+    if (ecTimer) ecTimer.textContent = 'Next…';
     return;
   }
   const remMs = a.status === 'paused' ? Math.max(0, a.pausedRemainingMs) : Math.max(0, a.deadlineAt - (Date.now() + clockOffset));
@@ -598,6 +635,7 @@ function updateTimerDisplay() {
   const pct = Math.max(0, Math.min(100, (remMs / (a.timerSeconds * 1000)) * 100));
   pill.textContent = String(sec);
   if (mTimer) mTimer.textContent = a.status === 'paused' ? `Paused ${sec}s` : `${sec}s`;
+  if (ecTimer) ecTimer.textContent = a.status === 'paused' ? `Paused ${sec}s` : `${sec}s`;
   let tone = '';
   if (sec <= 0) {
     tone = 't-crit';
@@ -712,6 +750,7 @@ function updateAuction() {
   ]);
   if (changed('sticky', stickyKey)) {
     if (room.phase === 'complete') {
+      hideEclipse();
       banner.innerHTML = `<div><span class="set-pill">Final Reveal</span> <strong style="margin-left:8px">Final Playing XIs</strong> <span class="sub">· All participating teams revealed below</span></div>
         <div class="actions">
           <button class="text-button" id="copy-all-xis" type="button">Copy all XIs</button>
@@ -768,6 +807,8 @@ function updateAuction() {
         catch (e) { notify(e.message); }
       };
     } else if (room.phase === 'unsold') {
+      hideEclipse();
+      sticky.className = 'sticky-auction tier-1';
       sticky.innerHTML = `<div class="auction-top"><span class="set-pill">Unsold Auction · Round ${a.unsoldRound + 1} of 2</span><span class="timer-pill paused" id="timer-pill">Nominating</span></div>
         <h2>Nominate unsold players</h2>
         <p class="sub">${a.unsoldCount} players in the unsold pool · ${new Set(a.nominations.map(n => n.playerId)).size} nominated.</p>`;
@@ -776,26 +817,65 @@ function updateAuction() {
       const isSold = r.type === 'sold';
       const isMega = isSold && r.priceL > 2000;
       const isGold = isSold && !isMega && r.priceL >= 1000;
-      const sparkles = isMega ? [
-        ['-95px', '-55px'], ['95px', '-55px'], ['-120px', '10px'], ['120px', '10px'],
-        ['-75px', '65px'], ['75px', '65px'], ['0px', '-80px'], ['-45px', '-75px'], ['45px', '-75px']
-      ].map(([tx, ty]) => `<span class="sparkle" style="left:50%;top:45%;--tx:${tx};--ty:${ty}"></span>`).join('') : '';
-      const cardCls = ['outcome-card', isMega ? 'blockbuster' : isGold ? 'tier-gold' : ''].filter(Boolean).join(' ');
-      const stampCls = isMega ? 'mega' : isGold ? 'gold' : isSold ? 'sold' : 'unsold';
-      const stampText = isMega ? 'Blockbuster Signing!' : isSold ? 'Sold!' : 'Unsold';
-      sticky.innerHTML = `<div class="auction-top">
-        <span class="live-dot">${a.unsoldRound ? `Unsold Round ${a.unsoldRound}/2` : 'Live Auction'}</span>
-        <span>Player ${a.index} / ${a.total}</span>
-        <span class="timer-pill paused" id="timer-pill">Next…</span>
-      </div>
-      <div class="${cardCls}">
-        ${sparkles}
-        ${isMega ? `<div class="crown-badge">${crownSvg}<span>Over ₹20 Cr Mega Buy</span></div>` : ''}
-        ${isSold ? `<div class="outcome-visual">${gavelSvg}<div class="impact-ring"></div></div>` : ''}
-        <div><span class="outcome-stamp ${stampCls}">${stampText}</span></div>
-        <h2 style="margin:4px 0 6px">${escape(r.playerName)}</h2>
-        ${isSold ? `<p class="sub" style="font-size:16px">Sold to <strong>${escape(r.team)}</strong> for <strong>${formatL(r.priceL)}</strong></p>` : `<p class="sub">No bids received — moved to unsold pool</p>`}
-      </div>`;
+
+      if (isMega) {
+        const ec = ensureEclipse();
+        const confettiColors = ['#F5D061', '#fff3c4', '#d4af37', '#f87171', teamColor(r.team)];
+        const confetti = Array.from({ length: 28 }, (_, i) => {
+          const left = ((i * 37) % 100);
+          const delay = ((i % 7) * 0.06).toFixed(2);
+          const col = confettiColors[i % confettiColors.length];
+          return `<span class="eclipse-confetti" style="left:${left}%;background:${col};animation-delay:${0.66 + Number(delay)}s"></span>`;
+        }).join('');
+        ec.className = 'eclipse-overlay camera-jolt';
+        ec.innerHTML = `<div class="eclipse-beams"></div><div class="eclipse-dim"></div><div class="eclipse-shockwave"></div>${confetti}
+          <div class="eclipse-inner">
+            <div class="eclipse-crest">${crownSvg}<span>Blockbuster Signing</span></div>
+            <svg class="eclipse-gavel" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m14.7 3.3 6 6a1 1 0 0 1 0 1.4l-2.3 2.3a1 1 0 0 1-1.4 0l-.6-.6-3.1 3.1 3.6 3.6a1.5 1.5 0 0 1-2.1 2.1l-3.6-3.6-2.4 2.4a1 1 0 0 1-1.4 0L5.1 17.7a1 1 0 0 1 0-1.4l2.4-2.4-1.2-1.2a1 1 0 0 1 0-1.4l2.3-2.3a1 1 0 0 1 1.4 0l.6.6 3.1-3.1-.6-.6a1 1 0 0 1 0-1.4l1.6-1.2z"/></svg>
+            <h2 class="eclipse-player">${escape(r.playerName)}</h2>
+            <div class="eclipse-price">${formatL(r.priceL)}</div>
+            <p class="sub" style="color:#f8edd2;font-size:18px">Sold to <strong>${teamLabel(r.team)}</strong></p>
+            <div><span class="outcome-stamp mega">Blockbuster Signing!</span></div>
+          </div>`;
+        sticky.className = 'sticky-auction tier-1';
+        sticky.innerHTML = `<div class="auction-top"><span class="live-dot">Live Auction</span><span>Player ${a.index} / ${a.total}</span><span class="timer-pill paused" id="timer-pill">Next…</span></div>
+          <div class="outcome-card blockbuster"><h2>${escape(r.playerName)}</h2><p class="sub">Sold to <strong>${teamLabel(r.team)}</strong> for <strong>${formatL(r.priceL)}</strong></p></div>`;
+      } else {
+        hideEclipse();
+        if (isGold) {
+          const streamers = Array.from({ length: 12 }, (_, i) => {
+            const ang = (i / 12) * Math.PI * 2;
+            const tx = `${Math.round(Math.cos(ang) * 115)}px`;
+            const ty = `${Math.round(Math.sin(ang) * 75)}px`;
+            return `<span class="streamer" style="--tx:${tx};--ty:${ty};--team-color:${i % 2 ? teamColor(r.team) : '#F5D061'}"></span>`;
+          }).join('');
+          sticky.className = 'sticky-auction tier-2';
+          sticky.style.setProperty('--team-color', teamColor(r.team));
+          sticky.innerHTML = `<div class="mega-ribbon">Mega Signing</div>
+            <div class="outcome-card tier-2-sold">${streamers}
+              <div class="outcome-visual">${gavelSvg}<div class="impact-ring"></div></div>
+              <div><span class="outcome-stamp gold">Sold!</span></div>
+              <h2 style="margin:4px 0 6px">${escape(r.playerName)}</h2>
+              <p class="sub" style="font-size:16px">Sold to <strong>${teamLabel(r.team)}</strong> for <strong>${formatL(r.priceL)}</strong></p>
+            </div>`;
+        } else if (isSold) {
+          sticky.className = 'sticky-auction tier-1';
+          sticky.innerHTML = `<div class="auction-top"><span class="live-dot">${a.unsoldRound ? `Unsold Round ${a.unsoldRound}/2` : 'Live Auction'}</span><span>Player ${a.index} / ${a.total}</span><span class="timer-pill paused" id="timer-pill">Next…</span></div>
+            <div class="outcome-card tier-1-sold">
+              <span class="outcome-stamp sold">Sold</span>
+              <h2 style="margin:0 0 6px">${escape(r.playerName)}</h2>
+              <p class="sub" style="font-size:15px">Sold to <strong>${teamLabel(r.team)}</strong> for <strong>${formatL(r.priceL)}</strong></p>
+            </div>`;
+        } else {
+          sticky.className = 'sticky-auction tier-1';
+          sticky.innerHTML = `<div class="auction-top"><span class="live-dot">${a.unsoldRound ? `Unsold Round ${a.unsoldRound}/2` : 'Live Auction'}</span><span>Player ${a.index} / ${a.total}</span><span class="timer-pill paused" id="timer-pill">Next…</span></div>
+            <div class="outcome-card unsold-calm">
+              <div><span class="outcome-stamp unsold">Unsold</span></div>
+              <h2 style="margin:4px 0 6px">${escape(r.playerName)}</h2>
+              <p class="sub">No bids received — moved to unsold pool</p>
+            </div>`;
+        }
+      }
     } else if (a.currentPlayer) {
       const p = a.currentPlayer;
       const minL = a.nextMinBidL;
@@ -807,8 +887,29 @@ function updateAuction() {
       const can10 = canBidBase && q10 >= minL && q10 <= MAX_BID_L && q10 <= myTeam.purseL;
       const isLegend = String(p.status).toLowerCase() === 'retired';
       const setShort = String(p.setName || '').replace(/^Set\s+\d+\s*[–-]\s*/i, '');
+      const tier = a.currentBidL >= 2000 ? 3 : a.currentBidL >= 1000 ? 2 : 1;
+      const bidToken = `${a.index}:${a.bidCount}`;
+      const isNewBid = lastBidSeen !== null && lastBidSeen !== bidToken && a.bidCount > 0;
+      lastBidSeen = bidToken;
+      const leadColor = teamColor(a.leadingTeam);
 
-      sticky.innerHTML = `<div class="auction-top">
+      // Full-screen Blockbuster overlay is reserved strictly for SOLD at ₹20 Cr+
+      hideEclipse();
+
+      sticky.className = `sticky-auction tier-${tier >= 2 ? '2' : '1'}${tier === 1 && isNewBid ? ' bid-flash' : ''}`;
+      sticky.style.setProperty('--team-color', leadColor);
+      const embers = tier >= 2 ? Array.from({ length: 10 }, (_, i) =>
+        `<span class="ember" style="left:${(i * 10 + 4) % 95}%;animation-delay:${(i * 0.24).toFixed(2)}s"></span>`
+      ).join('') : '';
+
+      const bannerHtml = tier === 3
+        ? `<div class="embers-layer">${embers}</div><div class="mega-ribbon blockbuster-ribbon">Blockbuster Signing</div>`
+        : tier === 2
+          ? `<div class="embers-layer">${embers}</div><div class="mega-ribbon">Mega Signing</div>`
+          : '';
+
+      sticky.innerHTML = `${bannerHtml}
+      <div class="auction-top">
         <span class="live-dot ${a.status === 'paused' ? 'paused' : ''}">${a.status === 'paused' ? 'Paused' : a.unsoldRound ? `Unsold Round ${a.unsoldRound}/2` : 'Live Auction'}</span>
         <span>${escape(setShort || p.setName)}</span>
         <span>${a.index + 1} / ${a.total} Players</span>
@@ -818,7 +919,7 @@ function updateAuction() {
         <span class="status-tag ${isLegend ? 'legend' : 'active'}" title="${isLegend ? 'Legend (Retired)' : 'Active'}">${isLegend ? 'L' : 'A'}</span>
       </div>
       <div class="player-meta">
-        <span class="chip">${escape(p.country)}</span>
+        <span class="chip">${teamFlag(p.country)}${escape(p.country)}</span>
         <span class="chip">${escape(p.role)}</span>
         ${p.battingPosRange ? `<span class="chip">Pos ${escape(p.battingPosRange)}</span>` : ''}
         ${p.battingStyle ? `<span class="chip">${escape(p.battingStyle)}</span>` : ''}
@@ -826,16 +927,17 @@ function updateAuction() {
       </div>
       <p class="sub" style="margin-top:8px">${myTeam ? `Your purse: <strong>${formatL(myTeam.purseL)}</strong> (${myTeam.squadCount}/25)` : 'Spectating'}</p>
       <div class="bid-split-row">
-        <div>
+        <div class="${tier === 2 ? `t2-ripple${isNewBid ? ' active' : ''}` : ''}">
           <span class="label">${a.currentBidL ? 'Current bid' : 'Opening bid'}</span>
-          <div class="bid-amount">${formatL(a.currentBidL || p.basePriceL)}</div>
-          <span class="sub">${a.leadingTeam ? `Leading: <strong>${escape(a.leadingMemberName || a.leadingTeam)}</strong>` : 'No bids yet'}</span>
+          <div class="bid-amount${isNewBid ? (tier === 2 ? ' t2-bounce' : ' t1-slide') : ''}">${formatL(a.currentBidL || p.basePriceL)}</div>
+          <span class="sub">${a.leadingTeam ? `Leading: <strong>${teamFlag(a.leadingTeam)}${escape(a.leadingMemberName || a.leadingTeam)}</strong>` : 'No bids yet'}</span>
         </div>
         <div class="time-col">
           <span class="label">Time to bid</span>
           <span class="timer-pill" id="timer-pill"></span>
         </div>
       </div>
+      ${tier === 1 && a.leadingTeam ? `<div class="tier-1-wipe"><div class="tier-1-wipe-fill"></div></div>` : ''}
       ${myTeam && myTeam.squadCount < 25 ? `<div class="bid-actions">
         <button class="bid-btn" id="bid-min" ${canMin ? '' : 'disabled'}>${paddleIcon}<span>Bid ${formatL(minL)}</span></button>
         <button class="bid-btn secondary" id="bid-5" ${can5 ? '' : 'disabled'}>₹5 Cr</button>
@@ -1336,7 +1438,7 @@ function renderSquadsList() {
     const needMin = t.squadCount < 20;
     const isLeading = room.phase === 'auction' && room.auction?.leadingTeam === t.name;
     return `<div class="squad-card ${isLeading ? 'leading' : ''}"><div class="squad-head">
-      <div><strong>${escape(t.name)}</strong> <span class="sub">· ${member ? escape(member.name) : 'Unclaimed'} · Purse ${formatL(t.purseL)}</span>${isLeading ? ' <span class="badge">Leading</span>' : ''}</div>
+      <div><strong>${teamLabel(t.name)}</strong> <span class="sub">· ${member ? escape(member.name) : 'Unclaimed'} · Purse ${formatL(t.purseL)}</span>${isLeading ? ' <span class="badge">Leading</span>' : ''}</div>
       <div class="actions">
         <span class="badge ${needMin ? 'warn' : 'ready'}">${t.squadCount}/25 players</span>
         ${isHost && member && member.id !== me.id ? `<button class="text-button rm-member" data-id="${escape(member.id)}" data-name="${escape(member.name)}">Remove</button>` : ''}
@@ -1378,14 +1480,6 @@ function renderSquadsList() {
       } catch (e) { notify(e.message); }
     };
   });
-  const actCard = document.querySelector('#activity-card');
-  if (actCard) actCard.classList.toggle('hidden', !isHost);
-  const actList = document.querySelector('#activity-list');
-  if (actList && isHost) {
-    const qA = activityQuery.trim().toLowerCase();
-    const acts = (room.auction?.activity || []).filter(a => !qA || a.playerName.toLowerCase().includes(qA) || a.fromTeam.toLowerCase().includes(qA) || (a.toTeam || 'unsold').toLowerCase().includes(qA) || a.reason.toLowerCase().includes(qA));
-    actList.innerHTML = acts.length ? acts.map(a => `<div class="sale-item"><span><strong>${escape(a.playerName)}</strong>: ${escape(a.fromTeam)} → ${escape(a.toTeam || 'Unsold')} (${formatL(a.priceL)})</span><span class="sub">${escape(a.reason)}</span></div>`).join('') : '<p class="sub">No corrections recorded.</p>';
-  }
 }
 function renderPlayersResults() {
   const container = document.querySelector('#players-results');
