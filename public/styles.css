@@ -153,6 +153,20 @@ dialog.wide-dialog{max-width:min(680px,calc(100% - 32px));width:100%}
 .cat-row:last-child{border-bottom:0}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#162420;border:1px solid rgba(212,175,55,0.45);color:#F5F2EB;padding:10px 16px;border-radius:10px;display:none;z-index:20;max-width:90vw;box-shadow:0 8px 24px rgba(0,0,0,0.5)}
 #toast.show{display:block}
+.help-fab{position:fixed;right:20px;bottom:20px;z-index:18;border:1px solid rgba(212,175,55,0.55);background:rgba(16,26,23,0.92);backdrop-filter:blur(8px);color:#F5D061;padding:10px 16px;border-radius:99px;font-weight:800;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,0.45);transition:background .15s,color .15s,transform .15s}
+.help-fab:hover{background:#D4AF37;color:#070D0B;transform:translateY(-1px)}
+.help-now{background:rgba(212,175,55,0.10);border:1px solid rgba(212,175,55,0.35);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.help-now strong{color:#F5D061;display:block;font-size:12px;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px}
+.help-tabs{display:flex;gap:6px;background:#0b1210;border:1px solid var(--mist);padding:4px;border-radius:10px;margin-bottom:14px}
+.help-tab{flex:1;border:0;background:transparent;border-radius:7px;padding:8px 10px;color:var(--muted);font-weight:750;font-size:13px;cursor:pointer}
+.help-tab.active{background:#D4AF37;color:#070D0B}
+.help-manual{max-height:58vh;overflow-y:auto;display:grid;gap:12px;padding-right:4px}
+.help-section{background:var(--surface-2);border:1px solid var(--mist);border-radius:12px;padding:12px 14px}
+.help-section h4{margin:0 0 8px;color:#F5D061;font-size:14px;letter-spacing:.2px}
+.help-section .rules-list{margin:0;padding-left:18px;font-size:13.5px;line-height:1.55;display:grid;gap:5px}
+.sound-control{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--mist);border-radius:99px;background:var(--surface-2);padding:5px 12px 5px 8px}
+.sound-btn{border:0;background:transparent;color:var(--text);font-size:15px;line-height:1;padding:2px 4px;cursor:pointer}
+.sound-slider{width:78px;min-height:0;padding:0;border:0;background:transparent;accent-color:#D4AF37;cursor:pointer}
 
 .sticky-auction{position:sticky;top:88px;z-index:3;background:radial-gradient(circle at 50% 0%, rgba(212,175,55,0.09) 0%, #101A17 62%);border:1px solid rgba(212,175,55,0.38);border-radius:18px;padding:20px 22px;box-shadow:0 16px 44px rgba(0,0,0,0.48)}
 #right-pane .card{background:rgba(11,19,17,0.78);backdrop-filter:blur(8px)}

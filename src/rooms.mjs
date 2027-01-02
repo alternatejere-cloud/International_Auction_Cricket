@@ -96,11 +96,14 @@ export class RoomStore {
   removeMemberFromRoom(room, member) {
     if (room.phase !== 'lobby' && !member.spectator && member.team) {
       resetTeamOnDeparture(room, member.team);
+      if (room.teams) delete room.teams[member.team];
     }
     room.members = room.members.filter(m => m.id !== member.id);
     if (room.hostId === member.id) room.hostId = room.members.find(m => !m.spectator)?.id ?? null;
     this.touch(room);
-    if (!room.hostId) this.rooms.delete(room.code);
+    if (!room.hostId || (room.phase !== 'lobby' && room.members.filter(m => !m.spectator).length <= 1)) {
+      this.rooms.delete(room.code);
+    }
     return room;
   }
   leave(code, token) {

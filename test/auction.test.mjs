@@ -125,10 +125,9 @@ test('sale correction, departure reset, and up to 2 unsold rounds', () => {
   assert.equal(room.teams.England.purseL, STARTING_PURSE_L - p0.basePriceL);
   assert.equal(room.auction.activity.length, 1);
 
-  // Host removes Carol -> England resets and player returns to unsold
+  // Host removes Carol -> England is completely removed and player returns to unsold
   store.removeMember(room.code, host.token, carol.memberId);
-  assert.equal(room.teams.England.squad.length, 0);
-  assert.equal(room.teams.England.purseL, STARTING_PURSE_L);
+  assert.equal(room.teams.England, undefined);
   assert.ok(room.auction.unsold.some(u => u.id === p0.id));
 
   // End main auction -> enters unsold phase

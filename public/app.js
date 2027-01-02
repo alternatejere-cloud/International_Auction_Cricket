@@ -105,8 +105,140 @@ function hideEclipse() {
 }
 let options = { teams: [], timers: [] };
 let session = null, room = null, stream = null, mode = 'create', preview = null, toastTimer, tickTimer = null, clockOffset = 0, pendingBid = false;
-let catalogue = [], catalogueFormat = null, activeTab = 'squads', seenChatCount = 0, lastPhase = null;
-const seenPrivateCounts = {};
+let catalogue = [], catalogueFormat = null, activeTab = 'squads', seenChatCount = 0, lastPhase = null, seenLoadedFor = '', wasHost = null, lastTickSec = null, lastBidSoundToken = '';
+let soundVolume = (() => { const v = Number(localStorage.getItem('auction_vol')); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.7; })();
+let soundEnabled = localStorage.getItem('auction_sound') === '1' && soundVolume > 0;
+let lastNonZeroVol = soundVolume > 0 ? soundVolume : 0.7;
+const soundEngine = (() => {
+  let ctx = null;
+  let activeTick = null;
+  const getCtx = () => {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx;
+  };
+  const unlock = () => { if (soundEnabled && soundVolume > 0) getCtx(); };
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('keydown', unlock, { passive: true });
+
+  const cancelTick = () => {
+    if (!activeTick || !ctx) return;
+    try {
+      const now = ctx.currentTime;
+      activeTick.gain.gain.cancelScheduledValues(now);
+      activeTick.gain.gain.setValueAtTime(0.0001, now);
+      activeTick.osc.stop(now + 0.01);
+    } catch {}
+    activeTick = null;
+  };
+  const playBid = () => {
+    if (!soundEnabled || soundVolume <= 0) return;
+    cancelTick();
+    try {
+      const c = getCtx(), now = c.currentTime, v = soundVolume;
+      [
+        { type: 'triangle', freq: 520, peak: 0.22 * v, dur: 0.12 },
+        { type: 'sine', freq: 880, peak: 0.16 * v, dur: 0.18 },
+        { type: 'sine', freq: 140, peak: 0.26 * v, dur: 0.09 }
+      ].forEach(n => {
+        const osc = c.createOscillator(), g = c.createGain();
+        osc.type = n.type;
+        osc.frequency.setValueAtTime(n.freq, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(Math.max(0.0002, n.peak), now + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + n.dur);
+        osc.connect(g); g.connect(c.destination);
+        osc.start(now); osc.stop(now + n.dur + 0.01);
+      });
+    } catch {}
+  };
+  const playTimerRunningOut = sec => {
+    if (!soundEnabled || soundVolume <= 0) return;
+    cancelTick();
+    try {
+      const c = getCtx(), now = c.currentTime, v = soundVolume;
+      const cfg = sec === 1 ? { freq: 1100, dur: 0.14 } : sec === 2 ? { freq: 920, dur: 0.13 } : { freq: 780, dur: 0.13 };
+      const osc = c.createOscillator(), gain = c.createGain();
+      osc.type = sec === 3 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(cfg.freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(Math.max(0.0002, 0.2 * v), now + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + cfg.dur);
+      osc.connect(gain); gain.connect(c.destination);
+      osc.start(now); osc.stop(now + cfg.dur + 0.01);
+      activeTick = { osc, gain };
+    } catch {}
+  };
+  return { unlock, playBid, playTimerRunningOut, cancelTick };
+})();
+function soundControlHtml(prefix) {
+  const active = soundEnabled && soundVolume > 0;
+  return `<div class="sound-control" title="Auction sound volume">
+    <button class="sound-btn" id="${prefix}-sound-btn" type="button" aria-label="Toggle sound">${active ? '🔊' : '🔇'}</button>
+    <input class="sound-slider" id="${prefix}-sound-vol" type="range" min="0" max="1" step="0.05" value="${active ? soundVolume : 0}" aria-label="Sound intensity">
+  </div>`;
+}
+function bindSoundControl(prefix) {
+  const btn = document.querySelector(`#${prefix}-sound-btn`);
+  const slider = document.querySelector(`#${prefix}-sound-vol`);
+  if (!btn || !slider) return;
+  const syncUI = () => {
+    const active = soundEnabled && soundVolume > 0;
+    btn.textContent = active ? '🔊' : '🔇';
+    slider.value = String(active ? soundVolume : 0);
+  };
+  btn.onclick = () => {
+    if (soundEnabled && soundVolume > 0) {
+      soundEnabled = false;
+      soundEngine.cancelTick();
+    } else {
+      soundVolume = lastNonZeroVol || 0.7;
+      soundEnabled = true;
+      soundEngine.unlock();
+      soundEngine.playBid();
+    }
+    try { localStorage.setItem('auction_sound', soundEnabled ? '1' : '0'); localStorage.setItem('auction_vol', String(soundVolume)); } catch {}
+    syncUI();
+  };
+  slider.oninput = () => {
+    const val = Number(slider.value);
+    soundVolume = val;
+    if (val > 0) {
+      lastNonZeroVol = val;
+      soundEnabled = true;
+      soundEngine.unlock();
+    } else {
+      soundEnabled = false;
+      soundEngine.cancelTick();
+    }
+    try { localStorage.setItem('auction_sound', soundEnabled ? '1' : '0'); localStorage.setItem('auction_vol', String(soundVolume)); } catch {}
+    btn.textContent = soundEnabled && soundVolume > 0 ? '🔊' : '🔇';
+  };
+}
+let seenPrivateCounts = {};
+function seenStorageKey() {
+  return room?.code && session?.memberId ? `auction_seen_${room.code}_${session.memberId}` : '';
+}
+function loadSeenCounts() {
+  const id = room?.code && session?.memberId ? `${room.code}:${session.memberId}` : '';
+  if (!id || seenLoadedFor === id) return;
+  seenLoadedFor = id;
+  seenChatCount = 0;
+  seenPrivateCounts = {};
+  try {
+    const raw = localStorage.getItem(seenStorageKey());
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.chat === 'number') seenChatCount = parsed.chat;
+      if (parsed.priv && typeof parsed.priv === 'object') seenPrivateCounts = parsed.priv;
+    }
+  } catch {}
+}
+function saveSeenCounts() {
+  const key = seenStorageKey();
+  if (!key) return;
+  try { localStorage.setItem(key, JSON.stringify({ chat: seenChatCount, priv: seenPrivateCounts })); } catch {}
+}
 const expandedSquads = new Set(), expandedSets = new Set([1]);
 let playerFilter = { q: '', role: 'All', status: 'All' }, unsoldQuery = '';
 let tradePartner = '', giveIds = new Set(), receiveIds = new Set(), tradeSearchA = '', tradeSearchB = '', faQuery = '';
@@ -374,7 +506,8 @@ function lobby() {
   main.innerHTML = `<div id="lobby-shell">
     <section class="lobby-head"><div><div class="eyebrow">Pre-auction lobby</div>
       <h1>Room ${escape(room.code)}</h1><p class="sub">${escape(room.format)} format · ${room.timer}s bid timer</p></div>
-      <div class="actions"><button class="text-button" id="copy">Copy invite link</button>
+      <div class="actions">${soundControlHtml('lobby')}
+      <button class="text-button" id="copy">Copy invite link</button>
       <button class="text-button" id="leave">Leave room</button></div></section>
     <div class="lobby-grid">
       <section class="card" id="lobby-members-card"></section>
@@ -399,6 +532,7 @@ function lobby() {
     </div>
   </div>`;
 
+  bindSoundControl('lobby');
   document.querySelector('#copy').onclick = async () => {
     try { await navigator.clipboard.writeText(location.origin + '/?room=' + room.code); notify('Invite link copied.'); }
     catch { notify('Room code: ' + room.code); }
@@ -433,7 +567,7 @@ function updateLobby() {
   const watchers = room.members.filter(m => m.spectator);
   const isHost = me.id === room.hostId;
   const memberCard = m => `<div class="member"><div class="avatar">${m.team ? teamFlag(m.team) : escape(m.name.slice(0,2).toUpperCase())}</div>
-    <div class="member-info"><strong>${m.team ? teamLabel(m.team) : 'Spectator'}</strong><span>${escape(m.name)}${m.id === session.memberId ? ' · You' : ''}${m.id === room.hostId ? ' · Host' : ''}</span></div>
+    <div class="member-info"><strong>${m.team ? teamLabel(m.team) : 'Spectator'}</strong><span>${escape(m.name)}${m.id === room.hostId ? ' (H)' : ''}${m.id === session.memberId ? ' · You' : ''}</span></div>
     <span class="badge ${m.ready ? 'ready' : ''}">${m.spectator ? 'Watching' : m.ready ? 'Ready' : 'Waiting'}</span></div>`;
 
   const membersCard = document.querySelector('#lobby-members-card');
@@ -495,19 +629,11 @@ function renderAuction() {
     <section class="lobby-head" style="margin-bottom:16px">
       <div><div class="eyebrow">${escape(room.format)} Live Auction</div><h1>Room ${escape(room.code)}</h1>
       <p class="sub" id="auction-sub"></p></div>
-      <div class="actions"><button class="text-button" id="copy-code">Copy invite link</button>
+      <div class="actions">${soundControlHtml('room')}
+      <button class="text-button" id="copy-code">Copy invite link</button>
       <button class="text-button" id="leave-auction">Leave room</button></div>
     </section>
-    ${isHost ? `<div class="host-bar" id="host-bar">
-      <div class="actions"><strong>Host controls</strong>
-        <button class="text-button" id="pause-btn" type="button">Pause</button>
-        <label style="display:flex;align-items:center;gap:6px">Timer
-          <select id="host-timer">${options.timers.map(t => `<option value="${t}">${t}s</option>`).join('')}</select>
-        </label>
-        <span class="sub" id="pending-timer-note"></span>
-      </div>
-      <button class="danger-btn" id="end-auction-btn" type="button">End main auction</button>
-    </div>` : ''}
+    <div id="host-bar-slot"></div>
     <div id="phase-banner" class="phase-banner hidden"></div>
     <div id="mobile-sticky" class="mobile-sticky"></div>
     <div class="auction-split" id="auction-split" style="--split-left:${splitPercent}%">
@@ -616,7 +742,7 @@ function renderAuction() {
     try {
       const res = await api('/rooms/' + room.code + '/chat', { token: session.token, text });
       input.value = '';
-      room = res.room; seenChatCount = (room.chat || []).length; renderRoom();
+      room = res.room; seenChatCount = (room.chat || []).length; saveSeenCounts(); renderRoom();
     } catch (err) { notify(err.message); }
   };
   document.querySelector('#squads-search').oninput = e => { squadsQuery = e.target.value; renderSquadsList(); };
@@ -624,6 +750,7 @@ function renderAuction() {
   document.querySelector('#p-role').onchange = e => { playerFilter.role = e.target.value; renderPlayersResults(); };
   document.querySelector('#p-status').onchange = e => { playerFilter.status = e.target.value; renderPlayersResults(); };
 
+  bindSoundControl('room');
   document.querySelector('#copy-code').onclick = async () => {
     try { await navigator.clipboard.writeText(location.origin + '/?room=' + room.code); notify('Invite link copied.'); }
     catch { notify('Room code: ' + room.code); }
@@ -638,22 +765,6 @@ function renderAuction() {
     }
     exitRoom();
   };
-  if (isHost) {
-    document.querySelector('#pause-btn').onclick = async () => {
-      const action = room.auction?.status === 'paused' ? 'resume' : 'pause';
-      try { const res = await api('/rooms/' + room.code + '/auction/' + action, { token: session.token }); room = res.room; renderRoom(); }
-      catch (e) { notify(e.message); }
-    };
-    document.querySelector('#host-timer').onchange = async e => {
-      try { const res = await api('/rooms/' + room.code + '/auction/timer', { token: session.token, timer: Number(e.target.value) }); room = res.room; renderRoom(); notify('Timer updated.'); }
-      catch (err) { notify(err.message); }
-    };
-    document.querySelector('#end-auction-btn').onclick = async () => {
-      if (!await askConfirm('End main auction?', 'All remaining unauctioned players will move to the unsold pool.', 'End auction', true)) return;
-      try { const res = await api('/rooms/' + room.code + '/auction/end', { token: session.token }); room = res.room; renderRoom(); }
-      catch (e) { notify(e.message); }
-    };
-  }
   const stickyObs = new IntersectionObserver(entries => {
     const bar = document.querySelector('#mobile-sticky');
     if (!bar) return;
@@ -704,6 +815,19 @@ function updateTimerDisplay() {
     bar.style.width = pct.toFixed(1) + '%';
     bar.className = tone ? `timer-bar-fill ${tone}` : 'timer-bar-fill';
   }
+  const bidToken = `${a.index}:${a.bidCount}`;
+  if (a.status === 'bidding' && a.bidCount > 0 && lastBidSoundToken && lastBidSoundToken !== bidToken) {
+    lastTickSec = null;
+    soundEngine.playBid();
+  }
+  lastBidSoundToken = bidToken;
+  if (a.status === 'bidding' && sec >= 1 && sec <= 3 && lastTickSec !== sec) {
+    lastTickSec = sec;
+    soundEngine.playTimerRunningOut(sec);
+  } else if (sec > 3 || a.status !== 'bidding') {
+    if (sec === 0 || a.status !== 'bidding') soundEngine.cancelTick();
+    lastTickSec = null;
+  }
 }
 async function submitBid(amountL, btn) {
   if (pendingBid) return;
@@ -737,7 +861,7 @@ function switchTab(tab) {
   });
   if (activeTab === 'players') renderPlayersResults();
   if (activeTab === 'squads') renderSquadsList();
-  if (activeTab === 'chat') { seenChatCount = (room?.chat || []).length; renderMainChat(); }
+  if (activeTab === 'chat') { seenChatCount = (room?.chat || []).length; saveSeenCounts(); renderMainChat(); }
   updateChatBadge();
 }
 function syncPhaseTab() {
@@ -766,12 +890,45 @@ function syncPhaseTab() {
     }
   }
 }
+function syncHostBar(isHost) {
+  if (wasHost === false && isHost) notify('You are now the Host (H).');
+  wasHost = isHost;
+  const slot = document.querySelector('#host-bar-slot');
+  if (!slot || !changed('host-bar', isHost)) return;
+  if (!isHost) { slot.innerHTML = ''; return; }
+  slot.innerHTML = `<div class="host-bar" id="host-bar">
+    <div class="actions"><strong>Host controls</strong>
+      <button class="text-button" id="pause-btn" type="button">Pause</button>
+      <label style="display:flex;align-items:center;gap:6px">Timer
+        <select id="host-timer">${options.timers.map(t => `<option value="${t}">${t}s</option>`).join('')}</select>
+      </label>
+      <span class="sub" id="pending-timer-note"></span>
+    </div>
+    <button class="danger-btn" id="end-auction-btn" type="button">End main auction</button>
+  </div>`;
+  slot.querySelector('#pause-btn').onclick = async () => {
+    const action = room.auction?.status === 'paused' ? 'resume' : 'pause';
+    try { const res = await api('/rooms/' + room.code + '/auction/' + action, { token: session.token }); room = res.room; renderRoom(); }
+    catch (e) { notify(e.message); }
+  };
+  slot.querySelector('#host-timer').onchange = async e => {
+    try { const res = await api('/rooms/' + room.code + '/auction/timer', { token: session.token, timer: Number(e.target.value) }); room = res.room; renderRoom(); notify('Timer updated.'); }
+    catch (err) { notify(err.message); }
+  };
+  slot.querySelector('#end-auction-btn').onclick = async () => {
+    if (!await askConfirm('End main auction?', 'All remaining unauctioned players will move to the unsold pool.', 'End auction', true)) return;
+    try { const res = await api('/rooms/' + room.code + '/auction/end', { token: session.token }); room = res.room; renderRoom(); }
+    catch (e) { notify(e.message); }
+  };
+}
 function updateAuction() {
   const me = room.members.find(m => m.id === session.memberId);
   if (!me) { exitRoom(); return; }
   const a = room.auction;
   if (!a) return;
+  loadSeenCounts();
   syncPhaseTab();
+  syncHostBar(me.id === room.hostId);
   const sub = document.querySelector('#auction-sub');
   if (sub) sub.textContent = `${a.soldCount} sold · ${a.unsoldCount} unsold · ${a.index}/${a.total} processed`;
 
@@ -1020,12 +1177,13 @@ function updateAuction() {
   renderUnsoldPanel(me);
   renderTradingPanel(me);
   renderXIPanel(me);
-  if (activeTab === 'squads' && changed('squads-tab', [room.phase, room.teams, room.members, a.activity, a.leadingTeam, squadsQuery, activityQuery])) renderSquadsList();
+  if (activeTab === 'squads' && changed('squads-tab', [room.phase, room.teams, room.members, room.hostId, a.activity, a.leadingTeam, squadsQuery, activityQuery])) renderSquadsList();
   if (activeTab === 'players' && changed('players-tab', [a.index, a.sales.length, a.unsold.length, playerFilter])) renderPlayersResults();
-  if (activeTab === 'chat') { seenChatCount = (room.chat || []).length; renderMainChat(); }
+  if (activeTab === 'chat') { seenChatCount = (room.chat || []).length; saveSeenCounts(); renderMainChat(); }
   updateChatBadge();
 }
 function updateChatBadge() {
+  loadSeenCounts();
   const btn = document.querySelector('#chat-tab-btn');
   if (btn) {
     const total = (room?.chat || []).length;
@@ -1037,7 +1195,11 @@ function updateChatBadge() {
   if (phaseBtn && room?.phase === 'trading' && room.trading?.privateChats) {
     const viewingTrading = activeTab === 'auction';
     if (viewingTrading && tradePartner) {
-      seenPrivateCounts[tradePartner] = (room.trading.privateChats[tradePartner] || []).length;
+      const len = (room.trading.privateChats[tradePartner] || []).length;
+      if (seenPrivateCounts[tradePartner] !== len) {
+        seenPrivateCounts[tradePartner] = len;
+        saveSeenCounts();
+      }
     }
     let unreadPrivate = 0;
     for (const [team, msgs] of Object.entries(room.trading.privateChats)) {
@@ -1253,8 +1415,11 @@ function renderTradingDynamic(me) {
 
     const pBox = panel.querySelector('#private-chat-box');
     const pMsgs = (room.trading.privateChats || {})[partner.name] || [];
-    if (activeTab === 'auction') seenPrivateCounts[partner.name] = pMsgs.length;
-    if (changed('pchat-' + partner.name, pMsgs)) {
+    if (activeTab === 'auction' && seenPrivateCounts[partner.name] !== pMsgs.length) {
+      seenPrivateCounts[partner.name] = pMsgs.length;
+      saveSeenCounts();
+    }
+    if (changed('pchat-active', [partner.name, pMsgs])) {
       smartChatUpdate(pBox, renderBubbles(pMsgs, session?.memberId));
     }
   }
@@ -1429,7 +1594,7 @@ function renderUnsoldPanel(me) {
   panel.classList.remove('hidden');
   const isHost = me.id === room.hostId;
   const uniqueNominated = new Set(a.nominations.map(n => n.playerId));
-  if (!panel.querySelector('#unsold-search')) {
+  if (!panel.querySelector('#unsold-search') || changed('unsold-host', isHost)) {
     panel.innerHTML = `<div class="card" style="margin-bottom:18px">
       <div class="auction-top"><div><h3>Unsold Pool (${a.unsoldCount})</h3><p class="sub">Select players to nominate for Round ${a.unsoldRound + 1} of 2.</p></div>
       ${isHost ? `<div class="actions"><button class="primary" id="start-unsold">Start Unsold Round</button><button class="text-button" id="skip-unsold">Skip to Trading</button></div>` : ''}</div>
@@ -1494,7 +1659,7 @@ function renderSquadsList() {
     const needMin = t.squadCount < 20;
     const isLeading = room.phase === 'auction' && room.auction?.leadingTeam === t.name;
     return `<div class="squad-card ${isLeading ? 'leading' : ''}"><div class="squad-head">
-      <div><strong>${teamLabel(t.name)}</strong> <span class="sub">· ${member ? escape(member.name) : 'Unclaimed'} · Purse ${formatL(t.purseL)}</span>${isLeading ? ' <span class="badge">Leading</span>' : ''}</div>
+      <div><strong>${teamLabel(t.name)}</strong> <span class="sub">· ${member ? `${escape(member.name)}${member.id === room.hostId ? ' (H)' : ''}` : 'Unclaimed'} · Purse ${formatL(t.purseL)}</span>${isLeading ? ' <span class="badge">Leading</span>' : ''}</div>
       <div class="actions">
         <span class="badge ${needMin ? 'warn' : 'ready'}">${t.squadCount}/25 players</span>
         ${isHost && member && member.id !== me.id ? `<button class="text-button rm-member" data-id="${escape(member.id)}" data-name="${escape(member.name)}">Remove</button>` : ''}
@@ -1577,6 +1742,97 @@ function exitRoom() {
   preview = null; mode = 'create'; home();
 }
 async function init() {
+  document.querySelector('#help-fab').onclick = () => openHelp();
+  document.querySelector('#help-close').onclick = () => document.querySelector('#help-dialog').close();
+  function openHelp() {
+    const dlg = document.querySelector('#help-dialog');
+    const body = document.querySelector('#help-body');
+    const me = room?.members?.find(m => m.id === session?.memberId);
+    const defaultRole = me?.id === room?.hostId ? 'host' : me?.spectator ? 'spectator' : 'member';
+    const phaseTips = {
+      lobby: 'Click Ready once you are set. Host can start the auction when at least 2 bidding teams are ready.',
+      auction: 'Watch the timer and place bids using the Bid button or quick +₹5 Cr / +₹10 Cr jumps. Highest bidder when time hits 0 wins the player.',
+      unsold: 'Nominate unsold players you still want. Host starts the Unsold Round (up to 2 rounds) or skips to Trading.',
+      trading: 'Use Private chat to negotiate player swaps, propose/confirm trades, or claim Free Agents to reach 20–25 players.',
+      xi: 'Pick 11 players from your squad, set your Captain (C) and Vice-Captain (VC), and submit your Playing XI.',
+      complete: 'All Playing XIs are revealed! Anyone can copy the summary or export it as a PDF.'
+    };
+    const nowTip = room ? (phaseTips[room.phase] || phaseTips.auction) : 'Create a room as Host or enter a 6-character code to join as a Team or Spectator.';
+    const renderRole = role => {
+      const content = role === 'host'
+        ? `<div class="help-manual">
+            <div class="help-section"><h4>1. Creating &amp; Starting the Room</h4><ul class="rules-list">
+              <li>Choose <strong>ODI</strong> or <strong>Test</strong> format and set the starting <strong>Bid timer</strong>.</li>
+              <li>You can host as a playing team or select <strong>Spectator</strong> to run the auction without bidding.</li>
+              <li>Share the 6-character room code or click <em>Copy invite link</em>. Once at least <strong>2 bidding teams</strong> click Ready, click <strong>Start auction</strong>.</li>
+            </ul></div>
+            <div class="help-section"><h4>2. Live Auction Controls</h4><ul class="rules-list">
+              <li><strong>Pause / Resume:</strong> Freezes or resumes the countdown timer at any time.</li>
+              <li><strong>Change Timer:</strong> Adjusts the bid timer (applies from the next bid or next player).</li>
+              <li><strong>End Main Auction:</strong> Moves all remaining unauctioned players straight into the Unsold pool.</li>
+            </ul></div>
+            <div class="help-section"><h4>3. Squads, Corrections &amp; Member Management</h4><ul class="rules-list">
+              <li><strong>Correct Sale:</strong> In the <em>Squads</em> tab, click <em>Correct</em> next to any player to reassign them to another team with a reason.</li>
+              <li><strong>Remove Member:</strong> Click <em>Remove</em> on a team to remove that member and return their players to the Unsold pool.</li>
+            </ul></div>
+            <div class="help-section"><h4>4. Advancing Phases &amp; Host Transfer</h4><ul class="rules-list">
+              <li><strong>Unsold Phase:</strong> Click <em>Start Unsold Round</em> (after teams nominate players) or <em>Skip to Trading</em>.</li>
+              <li><strong>Trading &amp; Playing XI:</strong> Click <em>Close trading</em> when negotiations finish, then <em>Reveal all XIs now</em> once teams submit.</li>
+              <li><strong>Host Transfer:</strong> If you leave, all host controls automatically transfer to the next member who joined.</li>
+            </ul></div>
+          </div>`
+        : role === 'spectator'
+          ? `<div class="help-manual">
+              <div class="help-section"><h4>1. Joining as Spectator</h4><ul class="rules-list">
+                <li>Select <strong>Spectator</strong> in the Team dropdown when creating or joining a room.</li>
+                <li>Spectators have no purse or squad and cannot place bids or trade players.</li>
+              </ul></div>
+              <div class="help-section"><h4>2. Watching Live &amp; Exploring</h4><ul class="rules-list">
+                <li><strong>Live Stage:</strong> Watch real-time bids, timer countdowns, and ₹10 Cr+ / ₹20 Cr+ celebrations.</li>
+                <li><strong>Tabs:</strong> Browse <em>Squads</em> (team purses &amp; rosters), <em>Players</em> (catalogue &amp; sold/unsold status), and <em>Main Chat</em>.</li>
+              </ul></div>
+              <div class="help-section"><h4>3. Final Playing XI Reveal</h4><ul class="rules-list">
+                <li>Once the Host reveals all Playing XIs, you can <strong>Copy all XIs</strong> or export a <strong>PDF</strong> just like any team member.</li>
+              </ul></div>
+            </div>`
+          : `<div class="help-manual">
+              <div class="help-section"><h4>1. Lobby &amp; Preparation</h4><ul class="rules-list">
+                <li>Claim one of the 8 international teams and click <strong>Ready</strong> when you are set to begin.</li>
+                <li>Use <em>Player Catalogue</em> in the header to preview all 252 players and their base prices before the auction starts.</li>
+              </ul></div>
+              <div class="help-section"><h4>2. Live Bidding Rules</h4><ul class="rules-list">
+                <li><strong>Purse &amp; Squad:</strong> You start with <strong>₹120 Cr</strong> and must build a squad of <strong>20–25 players</strong>.</li>
+                <li><strong>Increments:</strong> +₹10 L (up to ₹2 Cr), +₹25 L (₹2 Cr – ₹5 Cr), +₹50 L (₹5 Cr+). Quick buttons (+₹5 Cr / +₹10 Cr) are also available.</li>
+                <li><strong>Instant Close:</strong> Any bid reaching <strong>₹40 Cr</strong> wins the player immediately.</li>
+                <li><strong>Tags:</strong> <strong>L</strong> = Legend (Retired), <strong>A</strong> = Active player.</li>
+              </ul></div>
+              <div class="help-section"><h4>3. Unsold Pool (Up to 2 Rounds)</h4><ul class="rules-list">
+                <li>Search the Unsold list and click <strong>Nominate</strong> on players you still want to bid on before the Host starts the round.</li>
+              </ul></div>
+              <div class="help-section"><h4>4. Trading Window &amp; Free Agents</h4><ul class="rules-list">
+                <li><strong>Private Chat:</strong> Select any team to negotiate 1-on-1. Unread badges show new messages.</li>
+                <li><strong>Trade Tab:</strong> Pick players to give and receive, click <em>Propose trade</em>, and both teams must click <em>Confirm trade</em> to complete it.</li>
+                <li><strong>Free Pool:</strong> Claim remaining unsold players directly if your squad has fewer than 25 players.</li>
+              </ul></div>
+              <div class="help-section"><h4>5. Playing XI &amp; Final Reveal</h4><ul class="rules-list">
+                <li>Select <strong>11 players</strong> from your squad, assign a <strong>Captain (C)</strong> and <strong>Vice-Captain (VC)</strong>, and click <strong>Submit Playing XI</strong>.</li>
+                <li>After the Host reveals all XIs, anyone can copy the summary or save it as a <strong>PDF</strong>.</li>
+              </ul></div>
+            </div>`;
+      body.innerHTML = `<div class="help-now"><strong>What to do right now</strong><span class="sub">${escape(nowTip)}</span></div>
+        <div class="help-tabs" role="tablist">
+          <button type="button" class="help-tab ${role === 'member' ? 'active' : ''}" data-role="member">Member</button>
+          <button type="button" class="help-tab ${role === 'host' ? 'active' : ''}" data-role="host">Host</button>
+          <button type="button" class="help-tab ${role === 'spectator' ? 'active' : ''}" data-role="spectator">Spectator</button>
+        </div>
+        ${content}`;
+      body.querySelectorAll('.help-tab').forEach(btn => {
+        btn.onclick = () => renderRole(btn.dataset.role);
+      });
+    };
+    renderRole(defaultRole);
+    dlg.showModal();
+  }
   try {
     options = await api('/options');
     const code = new URLSearchParams(location.search).get('room')?.toUpperCase();
